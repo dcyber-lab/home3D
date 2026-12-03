@@ -5,6 +5,58 @@ import { box, prism, V } from './geo.js';
 
 const DEG = Math.PI / 180;
 
+/**
+ * 灯带和铝槽的长度清单（m），全部按灯带中心线量，是净长，不含损耗。
+ * 每一段：{ name, length, kind: 'straight' | 'arc', profile: 'std' | 'uplight' | 'wash' }
+ *   std     = 灯槽里平放的普通铝槽
+ *   uplight = 做法 E1 沙发墙侧面那条上照铝槽
+ *   wash    = 做法 C 藏在旧边吊底下的洗墙灯带
+ * 跟 buildLivingCeiling / buildMasterCeiling 里灯带的走法是同一套尺寸。
+ */
+export function stripSchedule(data, optKey) {
+  const Lc = data.ceiling.living, c = Lc.common, opt = Lc.options[optKey], m = data.ceiling.master;
+  const W = Lc.x[1] - Lc.x[0], L = Lc.y[1] - Lc.y[0];
+  const wE = c.endBand, R = c.cornerRadius;
+  const o = c.lipThickness + c.ledFromLip;         // 灯带中心线离挡边外沿
+  const quarter = (r) => (Math.PI / 2) * r;
+  const seg = (name, length, kind = 'straight', profile = 'std') => ({ name, length, kind, profile });
+  const living = [];
+  if (opt.kind === 'wash') {
+    const x0 = opt.baffle.x[1];
+    living.push(seg('阳台端灯槽', W - x0), seg('餐厅端灯槽', W - x0), seg('沙发墙洗墙灯带', L - 0.04, 'straight', 'wash'));
+  } else {
+    const wS = opt.sofaWidth, cx = wS + R;
+    const e1 = opt.kind === 'e1';
+    const run = (L - wE - R) - (wE + R);
+    const arcLen = quarter(e1 ? R - 0.015 : R + o);
+    const p = e1 ? 'uplight' : 'std';
+    living.push(
+      seg('阳台端灯槽', W - cx),
+      seg(`阳台端转角 R${R.toFixed(2)}`, arcLen, 'arc', p),
+      seg(e1 ? '沙发墙上照铝槽' : '沙发墙灯槽', run, 'straight', p),
+      seg(`餐厅端转角 R${R.toFixed(2)}`, arcLen, 'arc', p),
+      seg('餐厅端灯槽', W - cx),
+    );
+  }
+  const mR = m.cornerRadius;
+  const master = [
+    seg('窗墙灯槽', m.size.u - (m.headBand + mR)),
+    seg(`转角 R${mR.toFixed(2)}`, quarter(mR + o), 'arc'),
+    seg('床头墙灯槽', m.size.v - (m.windowBand + mR)),
+  ];
+  const cabinet = [seg('入户柜柜内', data.lights.entryCabinet.length)];
+  const sum = (list, f = () => true) => list.filter(f).reduce((a, s) => a + s.length, 0);
+  const all = [...living, ...master, ...cabinet];
+  return {
+    living, master, cabinet, all,
+    total: sum(all),
+    sum,
+    straight: (list, profile) => sum(list, (s) => s.kind === 'straight' && (!profile || s.profile === profile)),
+    arcs: (list, profile) => sum(list, (s) => s.kind === 'arc' && (!profile || s.profile === profile)),
+    arcCount: (list, profile) => list.filter((s) => s.kind === 'arc' && (!profile || s.profile === profile)).length,
+  };
+}
+
 /** 光束角（半强度全角）→ three.js SpotLight 的 angle（penumbra = 1 时半强度正好落在光束角上） */
 export function coneAngle(beamDeg) {
   return Math.acos(2 * Math.cos((beamDeg / 2) * DEG) - 1);

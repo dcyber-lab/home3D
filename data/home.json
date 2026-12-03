@@ -208,6 +208,9 @@
     "strip": { "lumensPerMetre": 620, "colour": "#ffd2a0", "width": 0.012 },
     "wash": { "lumensPerMetre": 620 },
     "entryCabinet": { "length": 3.0 },
+    "channel": { "name": "12 × 12 mm 不带边铝槽", "status": "拟用", "innerWidth": 11, "maxStripWidth": 10,
+                 "note": "平放粘在灯槽槽底，不用开槽嵌进石膏板。硬铝槽弯不了圆弧，转角处截成短段拼，或者那一段不用" },
+    "orderAllowance": 0.10,
     "defaultScene": "night_all"
   },
 

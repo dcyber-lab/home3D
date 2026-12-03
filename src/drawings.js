@@ -1,6 +1,6 @@
 // 施工图（SVG）：沙发墙吊顶剖面、客厅 / 主卧天花布置、全屋平面。
 // 全部从 data/home.json 的同一套数字画出来，跟 3D 模型不会对不上。
-import { uPath, arc, hatchY, livingSpotInfo } from './ceiling.js';
+import { uPath, arc, hatchY, livingSpotInfo, stripSchedule } from './ceiling.js';
 
 const C = {
   ink: '#1f2328', sub: '#5c6370', line: '#2b2f36',
@@ -9,6 +9,7 @@ const C = {
   dim: '#b3261e', wood: '#f1e8d8', tile: '#e6e8ea', marble: '#f3f2ee', balc: '#ebebe6',
 };
 
+const LED_TEXT = '#b9770e';     // 灯带长度的文字（比灯带线深一点，白底上看得清）
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
 const cm = (m) => `${f1(m * 100)} cm`;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -232,6 +233,7 @@ export function livingPlanSVG(data, key, noSpots = false) {
   s += `<rect x="${X(0)}" y="${Y(0)}" width="${W * S}" height="${L * S}" fill="#fafafa" stroke="${C.line}" stroke-width="2.5"/>`;
   const wE = c.endBand, R = c.cornerRadius;
   const mid = c.lipThickness + c.ledFromLip;
+  const sched = stripSchedule(data, key);
   if (opt.kind === 'wash') {
     const x0 = opt.baffle.x[1];
     s += `<rect x="${X(x0)}" y="${Y(0)}" width="${(W - x0) * S}" height="${wE * S}" fill="${C.neu}" stroke="${C.line}"/>`;
@@ -240,7 +242,9 @@ export function livingPlanSVG(data, key, noSpots = false) {
     s += `<rect x="${X(opt.baffle.x[0])}" y="${Y(0)}" width="${Math.max(2, (opt.baffle.x[1] - opt.baffle.x[0]) * S)}" height="${L * S}" fill="${C.neu}" stroke="${C.line}"/>`;
     s += `<path d="M${X(x0)} ${Y(wE - mid)}H${X(W)}M${X(x0)} ${Y(L - wE + mid)}H${X(W)}" stroke="${C.led}" stroke-width="2.5"/>`;
     s += `<path d="M${X(opt.wash.x)} ${Y(0.02)}V${Y(L - 0.02)}" stroke="${C.led}" stroke-width="2.5" stroke-dasharray="7 4"/>`;
-    s += text(X(0.2), Y(2.25), '洗墙灯带（藏在旧边吊底下，虚线）', { size: 11.5, fill: C.led, rotate: 0 });
+    s += text(X(0.2), Y(2.25), `洗墙灯带 ${sched.living[2].length.toFixed(2)}（藏在旧边吊底下，虚线）`, { size: 11.5, fill: LED_TEXT, rotate: 0 });
+    s += text(X((W + x0) / 2 + 0.5), Y(wE + 0.14), `灯带 ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(X((W + x0) / 2 + 0.5), Y(L - wE - 0.08), `灯带 ${sched.living[1].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
   } else {
     const wS = opt.sofaWidth;
     const closure = [[W, L], [0, L], [0, 0], [W, 0]];
@@ -260,8 +264,12 @@ export function livingPlanSVG(data, key, noSpots = false) {
       if (opt.keepOldBox && !opt.lower) s += `<rect x="${X(0)}" y="${Y(0)}" width="${old.x[1] * S}" height="${L * S}" fill="${C.old}" stroke="${C.line}"/>`;
     }
     s += dimH(X(0), X(wS), Y(3.72), `${wS.toFixed(2)}`, { below: true });
-    s += text(X(wS + R * 0.55), Y(wE + R * 0.5), `R${R.toFixed(2)}`, { size: 11, fill: C.dim });
-    s += text(X(wS + R * 0.55), Y(L - wE - R * 0.35), `R${R.toFixed(2)}`, { size: 11, fill: C.dim });
+    s += text(X(wS + R * 0.55), Y(wE + R * 0.5 + 0.12), `R${R.toFixed(2)} · 弧长 ${sched.living[1].length.toFixed(2)}`, { size: 11, fill: C.dim });
+    s += text(X(wS + R * 0.55), Y(L - wE - R * 0.35), `R${R.toFixed(2)} · 弧长 ${sched.living[3].length.toFixed(2)}`, { size: 11, fill: C.dim });
+    // 每段灯带的长度
+    s += text(X((W + wS + R) / 2 + 0.35), Y(wE + 0.14), `灯带 ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(X((W + wS + R) / 2 + 0.35), Y(L - wE - 0.08), `灯带 ${sched.living[4].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(X(wS + 0.14), Y(1.6), `灯带 ${sched.living[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle', rotate: -90 });
   }
   s += dimV(X(1.9), Y(0), Y(wE), `${wE.toFixed(2)}`);
   s += dimV(X(1.9), Y(L - wE), Y(L), `${wE.toFixed(2)}`);
@@ -300,6 +308,10 @@ export function livingPlanSVG(data, key, noSpots = false) {
   s += text(X(W) + 14, Y(0.9), '电视墙（空调侧，不做边吊）', { size: 11.5, fill: C.sub, rotate: 90 });
   s += legend(X(W) + 70, Y(L) - 96, [[C.neu, '新做的边吊'], [C.old, '旧边吊'], [C.led, '灯带']]);
   if (!removed && opt.spotZ != null) s += text(X(W) + 70, Y(L) - 126, `射灯 ${c.spots.y.length} 个，光束角 ${c.spots.beam}°`, { size: 11.5, fill: C.sub });
+  // 灯带和铝槽小计
+  s += text(X(W) + 70, Y(L) - 196, `灯带共 ${sched.sum(sched.living).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
+  s += text(X(W) + 70, Y(L) - 177, `铝槽直段 ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `，圆弧 ${sched.arcCount(sched.living)} 处 ${sched.arcs(sched.living).toFixed(2)} m` : ''), { size: 11.5, fill: C.sub });
+  s += text(X(W) + 70, Y(L) - 159, '净长，不含损耗；明细见「灯带和铝槽清单」', { size: 10.5, fill: C.sub });
   s += text(X(W) + 70, Y(L) - 108, `边吊底离地 ${opt.under.toFixed(2)}${removed ? '，不装客厅射灯' : opt.spotZ != null && opt.spotZ !== opt.under ? `，射灯在 ${opt.spotZ.toFixed(2)} 那层` : ''}`, { size: 11.5, fill: C.sub });
   return wrap(w, h, s, '客厅天花布置');
 }
@@ -327,8 +339,8 @@ export function masterPlanSVG(data, beam) {
   if (bed) {
     const u0 = m.headWallX - bed.x[1], u1 = m.headWallX - bed.x[0], v0 = bed.y[0] - m.windowWallY, v1 = bed.y[1] - m.windowWallY;
     s += `<rect x="${X(u1)}" y="${Y(v0)}" width="${(u1 - u0) * S}" height="${(v1 - v0) * S}" fill="none" stroke="${C.sub}" stroke-dasharray="6 4"/>`;
-    s += text(X((u0 + u1) / 2), Y((v0 + v1) / 2) + 4, `床 ${(v1 - v0).toFixed(2)} 宽`, { size: 12, fill: C.sub, anchor: 'middle' });
-    s += text(X((u0 + u1) / 2), Y((v0 + v1) / 2) + 22, `离衣柜 ${(VV - v1).toFixed(2)} · 离窗墙 ${v0.toFixed(2)}`, { size: 10.5, fill: C.sub, anchor: 'middle' });
+    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 28, `床 ${(v1 - v0).toFixed(2)} 宽`, { size: 12, fill: C.sub, anchor: 'middle' });
+    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 11, `离衣柜 ${(VV - v1).toFixed(2)} · 离窗墙 ${v0.toFixed(2)}`, { size: 10.5, fill: C.sub, anchor: 'middle' });
   }
   const fan = data.furniture.find((f) => f.type === 'fan' && f.room === 'master');
   if (fan) {
@@ -354,7 +366,14 @@ export function masterPlanSVG(data, beam) {
   s += text(X(hu0 + hs[0]) - 6, Y(m.hatch.v) + 4, `检修口 ${m.hatch.id}`, { size: 11, fill: C.dim, anchor: 'end' });
   s += dimH(X(m.headBand), X(0), Y(3.0), m.headBand.toFixed(2), { below: true });
   s += dimV(X(1.9), Y(0), Y(m.windowBand), m.windowBand.toFixed(2), { left: true });
-  s += text(X(m.headBand + R * 0.6), Y(m.windowBand + R * 0.55), `R${R.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
+  const sched = stripSchedule(data, data.ceiling.living.default);
+  s += text(X(m.headBand + R * 0.6), Y(m.windowBand + R * 0.55), `R${R.toFixed(2)} · 弧长 ${sched.master[1].length.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
+  // 每段灯带的长度
+  s += text(X(2.05), Y(m.windowBand + 0.14), `灯带 ${sched.master[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+  s += text(X(m.headBand + 0.08), Y(3.46), `灯带 ${sched.master[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'end' });
+  s += text(X(0) + 120, Y(VV) - 122, `灯带共 ${sched.sum(sched.master).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
+  s += text(X(0) + 120, Y(VV) - 103, `铝槽直段 ${sched.straight(sched.master).toFixed(2)} m，圆弧 ${sched.arcCount(sched.master)} 处 ${sched.arcs(sched.master).toFixed(2)} m`, { size: 11.5, fill: C.sub });
+  s += text(X(0) + 120, Y(VV) - 85, '净长，不含损耗', { size: 10.5, fill: C.sub });
   s += dimH(X(U), X(0), Y(0) - 26, `宽 ${U.toFixed(2)}（实测）`);
   s += dimV(X(U) - 26, Y(0), Y(VV), '', { left: true });
   s += text(X(U) - 40, Y(VV / 2), `床头墙 ${VV.toFixed(2)}（实测，到衣柜前面）`, { size: 11, fill: C.dim, anchor: 'middle', rotate: -90 });
@@ -469,10 +488,95 @@ export function floorPlanSVG(data) {
   return wrap(w, h, s, '全屋平面');
 }
 
+/* ------------------------------------------------------------------ */
+/*  灯带和铝槽清单                                                      */
+/* ------------------------------------------------------------------ */
+
+function table(x, y, cols, rows) {
+  const rh = 27;
+  const W = cols.reduce((a, col) => a + col.w, 0);
+  const bg = { head: '#1f2328', group: '#e9e5dc', sum: '#f6f4ee', total: '#fdf0d5' };
+  let s = '';
+  rows.forEach((r, i) => {
+    const yy = y + i * rh;
+    s += `<rect x="${x}" y="${yy}" width="${W}" height="${rh}" fill="${bg[r.kind] || '#ffffff'}"/>`;
+    let cx = x;
+    r.cells.forEach((cell, j) => {
+      const col = cols[j];
+      const right = col.align === 'right';
+      if (cell != null && cell !== '') s += text(right ? cx + col.w - 12 : cx + 12, yy + 18, cell, { size: 12.5, fill: r.kind === 'head' ? '#ffffff' : C.ink, anchor: right ? 'end' : 'start', weight: r.kind ? 700 : 400 });
+      cx += col.w;
+    });
+    s += `<path d="M${x} ${yy + rh}H${x + W}" stroke="#d9d5cb" stroke-width="1"/>`;
+  });
+  s += `<rect x="${x}" y="${y}" width="${W}" height="${rows.length * rh}" fill="none" stroke="${C.line}" stroke-width="1.2"/>`;
+  return { svg: s, height: rows.length * rh, width: W };
+}
+
+export function scheduleSVG(data, key) {
+  const sch = stripSchedule(data, key);
+  const opt = data.ceiling.living.options[key];
+  const ch = data.lights.channel || { name: '铝槽' };
+  const allow = data.lights.orderAllowance ?? 0.1;
+  const profile = { std: ch.name, uplight: '上照铝槽（凸出 3.5 cm）', wash: '45° 斜角铝槽（建议）' };
+  const f = (n) => n.toFixed(2);
+  const cols = [{ w: 250 }, { w: 120, align: 'right' }, { w: 130, align: 'right' }, { w: 130, align: 'right' }, { w: 270 }];
+  const rows = [{ kind: 'head', cells: ['位置', '灯带 (m)', '铝槽直段 (m)', '圆弧处 (m)', '用哪种铝槽'] }];
+  const group = (title, list) => {
+    rows.push({ kind: 'group', cells: [title, '', '', '', ''] });
+    for (const sg of list) rows.push({ cells: [sg.name, f(sg.length), sg.kind === 'straight' ? f(sg.length) : '', sg.kind === 'arc' ? f(sg.length) : '', profile[sg.profile]] });
+    rows.push({ kind: 'sum', cells: ['小计', f(sch.sum(list)), f(sch.straight(list)), sch.arcCount(list) ? f(sch.arcs(list)) : '', ''] });
+  };
+  group(`客厅 · 做法 ${key}（${opt.name}）`, sch.living);
+  group('主卧 · L 形边吊', sch.master);
+  group('入户', sch.cabinet);
+  rows.push({ kind: 'total', cells: ['全屋合计（净长）', f(sch.total), f(sch.straight(sch.all)), f(sch.arcs(sch.all)), ''] });
+
+  const w = 980;
+  let s = text(28, 36, `灯带和铝槽清单 · 客厅做法 ${key}`, { size: 19, weight: 700 });
+  s += text(28, 58, '长度都按灯带中心线量，是净长，不含损耗。单位 m。各段取到厘米，小计按原数相加，可能差 1 cm。', { size: 12, fill: C.sub });
+  const t = table(28, 80, cols, rows);
+  s += t.svg;
+  let y = 80 + t.height + 34;
+
+  // 订货参考
+  const up = (n, step) => Math.ceil((n * (1 + allow)) / step - 1e-9) * step;
+  s += text(28, y, `订货参考（加 ${Math.round(allow * 100)}% 损耗）`, { size: 14, weight: 700 }); y += 24;
+  const order = [`灯带：净长 ${f(sch.total)} m → 约 ${up(sch.total, 0.5).toFixed(1)} m`];
+  for (const p of ['std', 'uplight', 'wash']) {
+    const st = sch.straight(sch.all, p), ar = sch.arcs(sch.all, p);
+    if (!st && !ar) continue;
+    let line = `${profile[p]}：直段净长 ${f(st)} m → 约 ${up(st, 1)} m`;
+    if (ar) line += `；圆弧 ${sch.arcCount(sch.all, p)} 处共 ${f(ar)} m，要用短段拼的话再加 ${Math.ceil(ar * (1 + allow))} m`;
+    order.push(line);
+  }
+  for (const line of order) { s += text(40, y, `· ${line}`, { size: 12.5 }); y += 21; }
+  y += 14;
+
+  // 说明
+  s += text(28, y, '说明', { size: 14, weight: 700 }); y += 24;
+  const notes = [
+    ch.name ? `${ch.name}（${ch.status || '拟用'}）：内宽约 ${ch.innerWidth} mm，灯带宽度不能超过 ${ch.maxStripWidth} mm。${ch.note || ''}` : '',
+    '圆弧转角：灯带平放时一般不能侧着弯，转角处要用可侧弯的灯带，或者分成几段直的用线接起来（跟灯带卖家确认）。',
+    opt.kind === 'e1' ? '做法 E1：沙发墙和两个转角用的是从侧面凸出 3.5 cm 的上照铝槽，不是灯槽里平放的那种。' : '',
+    opt.kind === 'wash' ? '做法 C：洗墙灯带藏在旧边吊底下，朝墙往下照，建议用 45° 斜角铝槽。' : '',
+    `客厅段长度现在按 ${(data.ceiling.living.y[1] - data.ceiling.living.y[0]).toFixed(2)} m 算，还没现场确认。实际每长 10 cm，沙发墙这一条的灯带和铝槽各多 10 cm。`,
+    `入户柜的 ${f(data.lights.entryCabinet.length)} m 是建模说明里写的数，柜子尺寸定了以后按实际改。`,
+    '主卧灯带建模说明里写的是约 5.59 m，这里按灯带中心线算出来略长，订货按长的来。',
+  ].filter(Boolean);
+  for (const n of notes) {
+    const lines = breakText(n, 68);
+    lines.forEach((row, i) => { s += text(i === 0 ? 40 : 53, y, (i === 0 ? '· ' : '') + row, { size: 12, fill: C.sub }); y += 19; });
+    y += 5;
+  }
+  return wrap(w, y + 20, s, '灯带和铝槽清单');
+}
+
 export const DRAWINGS = [
   { id: 'section', name: '当前做法剖面', make: (app) => sectionSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
   { id: 'sections', name: '六种剖面对比', make: (app) => sectionsAllSVG(app.data, app.state.spotsOff) },
   { id: 'living', name: '客厅天花布置', make: (app) => livingPlanSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
   { id: 'master', name: '主卧天花布置', make: (app) => masterPlanSVG(app.data, app.state.masterBeam) },
+  { id: 'bom', name: '灯带和铝槽清单', make: (app) => scheduleSVG(app.data, app.state.option) },
   { id: 'plan', name: '全屋平面', make: (app) => floorPlanSVG(app.data) },
 ];
