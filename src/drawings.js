@@ -158,7 +158,7 @@ export function sectionSVG(data, key, noSpots = false) {
   const S = 7.5;
   const w = 900, h = 82 + (272 - SECTION_BOTTOM * 100) * S + 30;
   let s = text(28, 36, `做法 ${key} · ${opt.name}${removed ? '（不装客厅射灯）' : ''}`, { size: 19, weight: 700 });
-  s += text(28, 58, '沙发墙这一条的剖面（从阳台往餐厅方向看：左边是墙，上边是原天花）', { size: 12, fill: C.sub });
+  s += text(28, 58, '沙发墙这一条的剖面（站在客厅面向阳台看：左边是沙发墙，上边是原天花）', { size: 12, fill: C.sub });
   s += sectionBody(data, key, S, 24, 82, false, noSpots);
   const lines = [
     opt.shape,
