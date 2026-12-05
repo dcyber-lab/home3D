@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lake Grande #13-42 · E2 施工版 For site use</title>
+<!--
+  短链接：https://dcyber-lab.github.io/home3D/e2
+  打开就跳到下面 TOKEN 对应的只读页面（做法 E2，中英对照，客厅射灯 3 个，2026-12-05 生成）。
+
+  让这个短链接显示新方案：在页面「工具 → 只读链接（给工人）」重新生成一个链接，
+  把它 # 后面那一串换到下面 TOKEN 里，提交。工人手里的短链接不用换。
+  再做一个短链接：复制这个文件改个名字（比如 b.html，短链接就是 …/home3D/b），换掉 TOKEN。
+-->
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#14161b;color:#f4f2ed;font:16px/1.6 system-ui,'PingFang SC','Microsoft YaHei',sans-serif;text-align:center}a{color:#ffb347}</style>
+</head>
+<body>
+<p>正在打开施工图… Opening…<br><a id="go" href="view.html">没有自动打开就点这里 Tap here if it does not open</a></p>
+<noscript>这个页面需要 JavaScript。 This page needs JavaScript.</noscript>
+<script>
+const TOKEN = '0701a4keyJ2IjoxLCJ0IjoiMjAyNi0xMi0wNSIsImR2IjoiMjAyNi0xMS0yOCIsIm8iOiJFMiIsIm5zIjowLCJuIjozLCJhIjoyNCwibWIiOjI0LCJzIjoibmlnaHRfYWxsIiwidnciOiJvdmVydmlldyIsImZsIjoib2FrX2xpZ2h0Iiwid2wiOiJ3YXJtX3doaXRlIiwiY2wiOiJ3aGl0ZSIsInNoIjoiMTExMDEwIiwiZyI6MSwibGciOiJiaSJ9';
+const url = new URL('view.html#' + TOKEN, location.href);
+document.getElementById('go').href = url;
+location.replace(url);
+</script>
+</body>
+</html>

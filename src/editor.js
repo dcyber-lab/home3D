@@ -9,6 +9,9 @@ import { diffFurniture, patchFurniture } from './share.js';
 const EDIT_KEYS = ['type', 'name', 'x', 'y', 'z0', 'h', 'face', 'finish', 'opts', 'hidden'];
 // 2026-11-28 主卧按业主给的位置改过默认摆放。在那之前存下的本机副本没有记“当时的默认值”，
 // 用这张表补上：本机没动过的这几件（还等于旧默认）跟着仓库走，动过的保留本机的。
+// 2026-12-05 客厅射灯默认从 5 个改成 3 个。在那之前存下的本机副本没有记“当时的默认值”，按 5 个、24° 算：
+// 本机还是旧默认的，跟着仓库走；自己调过数量或光束角的，保留本机的。
+const LEGACY_SPOTS = { count: 5, beam: 24 };
 const LEGACY_FURNITURE = {
   master_bed: { x: [6.79, 8.79], y: [-0.24, 1.56] },
   master_nightstand: { x: [8.40, 8.79], y: [1.60, 2.14] },
@@ -47,9 +50,11 @@ export function loadEdits(base) {
             if (sl.options && sl.options[k] && sl.options[k].noSpots) o.noSpots = true;
             else delete o.noSpots;
           }
+          // 射灯数量、光束角：只有本机调过（跟存的时候仓库里的默认值不一样）才用本机的
           const ss = sl.common && sl.common.spots;
-          if (ss && Array.isArray(ss.y) && ss.y.length) dl.common.spots.y = ss.y;
-          if (ss && Number.isFinite(ss.beam)) dl.common.spots.beam = ss.beam;
+          const bs = saved.meta.baseSpots || LEGACY_SPOTS;
+          if (ss && Array.isArray(ss.y) && ss.y.length && ss.y.length !== bs.count) dl.common.spots.y = ss.y;
+          if (ss && Number.isFinite(ss.beam) && ss.beam !== bs.beam) dl.common.spots.beam = ss.beam;
         }
         if (saved.ceiling && saved.ceiling.master && Number.isFinite(saved.ceiling.master.beam)) d.ceiling.master.beam = saved.ceiling.master.beam;
         if (saved.lights && d.scenes[saved.lights.defaultScene]) d.lights.defaultScene = saved.lights.defaultScene;
@@ -395,7 +400,11 @@ export class Editor extends EventTarget {
     try {
       const d = this.snapshotData();
       // 记下这时仓库里的家具，以后仓库更新了，才能分清哪些是本机改的
-      if (!d.meta.imported) d.meta.baseFurniture = JSON.parse(JSON.stringify(this.app.baseData.furniture));
+      if (!d.meta.imported) {
+        d.meta.baseFurniture = JSON.parse(JSON.stringify(this.app.baseData.furniture));
+        const bs = this.app.baseData.ceiling.living.common.spots;
+        d.meta.baseSpots = { count: bs.y.length, beam: bs.beam };
+      }
       localStorage.setItem(STORE_KEY, JSON.stringify(d));
     } catch (e) {
       console.warn('存不进本机', e);
