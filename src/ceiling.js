@@ -195,6 +195,20 @@ export function hatchY(data) {
 }
 
 /**
+ * 检修口在平面上的位置。只能开在新做的部分：旧边吊保留的做法要让开旧边吊，
+ * 新做的部分比检修口窄（E1 / E2 只有 12 cm）时就收窄。
+ */
+export function hatchRect(data, key) {
+  const c = data.ceiling.living.common, opt = data.ceiling.living.options[key], old = data.ceiling.oldBox;
+  const hs = c.hatch.size;
+  const wS = opt.sofaWidth ?? 0.35;
+  let x1 = Math.min(0.25, wS - 0.01), x0 = x1 - hs[0];
+  if (opt.keepOldBox) { x0 = old.x[1] + 0.01; x1 = Math.min(x0 + hs[0], wS - 0.01); }
+  const y = hatchY(data);
+  return { x0, x1, y0: y - hs[1] / 2, y1: y + hs[1] / 2, width: x1 - x0, length: hs[1], narrowed: x1 - x0 < hs[0] - 1e-6 };
+}
+
+/**
  * 某个做法的客厅射灯：数量、间距、光束角、光斑最亮尖离地多高。做法本身没有射灯时返回 null。
  * 光斑尖 = 光束边缘（半强度）打到墙上的位置：灯底高度 − 离墙距离 / tan(光束角 / 2)。
  */
@@ -237,8 +251,10 @@ export function buildLivingCeiling(data, M, optKey, opts = {}) {
       closure: [[W, LEN], [0, LEN], [0, 0], [W, 0]],
     });
     if (opt.lower) {
-      // E2：只加宽下半截，直的，一直到阳台墙
-      g.add(box(opt.lower.x[0], opt.lower.x[1], 0, LEN, opt.lower.z[0], opt.lower.z[1], M.get('bulk_new')));
+      // E2：只加宽下半截，直的，一直到阳台墙。旧边吊保留在里面，新做的从它的侧面往外接
+      const x0 = opt.keepOldBox ? old.x[1] : opt.lower.x[0];
+      g.add(box(x0, opt.lower.x[1], 0, LEN, opt.lower.z[0], opt.lower.z[1], M.get('bulk_new')));
+      if (opt.keepOldBox) g.add(box(old.x[0], old.x[1], 0, LEN, old.z[0], old.z[1] + 0.0006, M.get('bulk_old')));
     } else if (opt.keepOldBox) {
       // B：旧边吊保留，露在新边吊下面
       g.add(box(old.x[0], old.x[1], 0, LEN, old.z[0], old.z[1], M.get('bulk_old')));
@@ -280,7 +296,9 @@ export function buildLivingCeiling(data, M, optKey, opts = {}) {
     // E1：旧的整条加宽成 22 cm 整块，侧面一条上照铝槽
     const bx = opt.block;
     const wS = opt.sofaWidth;
-    g.add(box(bx.x[0], bx.x[1], 0, LEN, bx.z[0], bx.z[1], M.get('bulk_new')));
+    // 旧边吊保留在里面，新做的从它的侧面往外接
+    g.add(box(opt.keepOldBox ? old.x[1] : bx.x[0], bx.x[1], 0, LEN, bx.z[0], bx.z[1], M.get('bulk_new')));
+    if (opt.keepOldBox) g.add(box(old.x[0], old.x[1], 0, LEN, old.z[0], old.z[1] + 0.0006, M.get('bulk_old')));
     coveBand(g, M, lights, {
       ...base, under: opt.under, makeLights: false,
       path: (o, n) => uPath(W, LEN, wS, wE, wE, R, o, n),
@@ -327,12 +345,8 @@ export function buildLivingCeiling(data, M, optKey, opts = {}) {
         spotsAt.push([c.spots.fromWall, y, opt.spotZ]);
       });
     }
-    const hs = c.hatch.size;
-    let x1 = Math.min(0.25, (opt.sofaWidth ?? 0.35) - 0.01);
-    let x0 = x1 - hs[0];
-    if (opt.kind === 'u' && opt.keepOldBox && !opt.lower) { x0 = old.x[1] + 0.01; x1 = x0 + hs[0]; }
-    const hy = hatchY(data);
-    g.add(box(x0, x1, hy - hs[1] / 2, hy + hs[1] / 2, opt.spotZ - 0.003, opt.spotZ, M.get('hatch'), { cast: false }));
+    const hr = hatchRect(data, optKey);
+    g.add(box(hr.x0, hr.x1, hr.y0, hr.y1, opt.spotZ - 0.003, opt.spotZ, M.get('hatch'), { cast: false }));
   }
 
   return { group: g, lights, info: { key: optKey, opt, under: opt.under, spots: spotsAt, hasSpots: spotsAt.length > 0, endUnder: opt.under } };

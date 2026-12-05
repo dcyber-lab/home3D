@@ -349,17 +349,20 @@ export function initUI(app, opts = {}) {
   const modal = h('div', { id: 'modal', hidden: true, onclick: (e) => { if (e.target === modal) closeDrawings(); } });
   let currentDrawing = 'section';
   // 只读页面只有一个定下来的做法，不放六种对比
-  const drawings = ro ? DRAWINGS.filter((d) => d.id !== 'sections') : DRAWINGS;
+  const allDrawings = ro ? DRAWINGS.filter((d) => d.id !== 'sections') : DRAWINGS;
+  const drawingName = (d) => (typeof d.name === 'function' ? d.name(app) : d.name);
   function openDrawings(id) {
     currentDrawing = id || currentDrawing;
+    // 有些图只有特定做法才有（比如 E2 的施工详图）
+    const drawings = allDrawings.filter((d) => !d.when || d.when(app));
     const def = drawings.find((d) => d.id === currentDrawing) || drawings[0];
     const sheet = h('div', { class: 'sheet', html: def.make(app) });
     modal.replaceChildren(h('div', { class: 'dialog', role: 'dialog', 'aria-label': '施工图' },
       h('header', {},
-        h('div', { class: 'tabs' }, drawings.map((d) => h('button', { class: 'tab' + (d.id === def.id ? ' on' : ''), onclick: () => openDrawings(d.id) }, d.name))),
+        h('div', { class: 'tabs' }, drawings.map((d) => h('button', { class: 'tab' + (d.id === def.id ? ' on' : ''), onclick: () => openDrawings(d.id) }, drawingName(d)))),
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => window.print() }, '打印 / 存 PDF'),
-          h('button', { class: 'btn ghost', onclick: () => download(`${def.name}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
+          h('button', { class: 'btn ghost', onclick: () => download(`${drawingName(def)}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
           h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: closeDrawings }, '×'))),
       sheet));
     modal.hidden = false;
