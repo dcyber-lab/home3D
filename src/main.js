@@ -5,6 +5,7 @@ import { App } from './app.js';
 import { initUI } from './ui.js';
 import { loadEdits } from './editor.js';
 import { decodeShare, applyShare } from './share.js';
+import { setLang } from './i18n.js';
 
 const viewMode = document.documentElement.dataset.mode === 'view';
 
@@ -27,7 +28,7 @@ async function start() {
     try {
       payload = decodeShare(location.hash.slice(1));
     } catch (err) {
-      fail(loading, '这个链接打不开：' + err.message, '请向业主重新要一个完整的链接。');
+      fail(loading, '这个链接打不开：' + err.message, '请向业主重新要一个完整的链接。 This link cannot be opened. Please ask the owner for the complete link again.');
       return;
     }
     window.addEventListener('hashchange', () => location.reload());
@@ -42,9 +43,10 @@ async function start() {
       try {
         shared = applyShare(base, payload);
       } catch (err) {
-        fail(loading, '这个链接打不开：' + err.message, '请向业主重新要一个链接。');
+        fail(loading, '这个链接打不开：' + err.message, '请向业主重新要一个链接。 This link cannot be opened. Please ask the owner for a new link.');
         return;
       }
+      setLang(shared.init.lang);          // 链接里选了「中英对照」：界面、标注、施工图都带英文
       app = new App(document.getElementById('scene'), document.getElementById('labels'), shared.data);
       app.baseData = base;
       app.readOnly = true;
@@ -61,7 +63,8 @@ async function start() {
   } catch (err) {
     console.error(err);
     fail(loading, '模型没能加载：' + String(err.message || err),
-      '如果是直接双击打开的网页文件，请改用本地服务器（例如 python3 -m http.server）。');
+      viewMode ? '请刷新页面再试一次。 The model could not be loaded. Please refresh the page and try again.'
+        : '如果是直接双击打开的网页文件，请改用本地服务器（例如 python3 -m http.server）。');
   }
 }
 

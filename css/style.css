@@ -225,3 +225,21 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
   .sheet { overflow: visible; padding: 0; }
   .sheet svg { box-shadow: none; width: 100%; }
 }
+
+/* ---------- 中英对照（只读链接里选了才有）：中文后面跟一个 .en ---------- */
+.en { display: block; margin: 1px 0 0; font-size: 0.86em; line-height: 1.25; font-weight: 400; opacity: 0.86; letter-spacing: 0; }
+.chip .en, .kv .en, .badge .en, .tags .en, .slider output .en, #inspector strong .en, .share-list .en { display: inline; margin: 0 0 0 0.4em; font-size: inherit; }
+.sec > summary .en { margin: 0 auto 0 0.6em; }
+.card h3 { flex-wrap: wrap; }
+.card h3 .en { flex-basis: 100%; font-size: 12.5px; }
+.btn .en, .tab .en { font-weight: 500; }
+html[data-lang="bi"] .btn, html[data-lang="bi"] .seg, html[data-lang="bi"] .tab { white-space: normal; line-height: 1.25; text-align: center; }
+html[data-lang="bi"] .field { grid-template-columns: 92px 1fr; }
+html[data-lang="bi"] .slider { grid-template-columns: 92px 1fr 56px; }
+html[data-lang="bi"] .toggle { align-items: flex-start; line-height: 1.25; }
+html[data-lang="bi"] #bar .tip { line-height: 1.3; }
+html[data-lang="bi"] #bar .seg { white-space: nowrap; }
+html[data-lang="bi"] .room-label, html[data-lang="bi"] .dim-label { font-size: 10.5px; }
+/* 只读链接对话框里的「中英对照」开关（对话框是浅色底） */
+.share-lang { font-size: 13px; }
+.share-lang .track { background: #c9c6be; }

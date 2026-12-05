@@ -1,6 +1,7 @@
 // 施工图（SVG）：沙发墙吊顶剖面、做法 E2 的施工详图、客厅 / 主卧天花布置、灯带清单、全屋平面。
 // 全部从 data/home.json 的同一套数字画出来，跟 3D 模型不会对不上。
 import { uPath, arc, hatchRect, livingSpotInfo, stripSchedule } from './ceiling.js';
+import { L, P, E, B, pair, lookup, clean, isBi } from './i18n.js';
 
 const C = {
   ink: '#1f2328', sub: '#5c6370', line: '#2b2f36',
@@ -10,21 +11,37 @@ const C = {
 };
 
 const LED_TEXT = '#b9770e';     // 灯带长度的文字（比灯带线深一点，白底上看得清）
+const EN_FILL = '#3f5573';      // 中英对照时，成段的英文用这个颜色，跟中文分得开
 const f1 = (n) => (Math.round(n * 10) / 10).toString();
 const cm = (m) => `${f1(m * 100)} cm`;
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
+/**
+ * 出一行字。s 可以是：
+ *   字符串        中英对照时自动查词表，出成「中文 English」
+ *   { zh, en }   上下两行，英文小一号（P() 在中英对照时返回的就是这个）
+ * o.raw = 原样出，不查词表（已经折好行的段落用）
+ */
 function text(x, y, s, o = {}) {
-  const { size = 12, fill = C.ink, anchor = 'start', weight = 400, rotate } = o;
+  const { size = 12, fill = C.ink, anchor = 'start', weight = 400, rotate, raw, halo } = o;
   const tr = rotate ? ` transform="rotate(${rotate} ${x} ${y})"` : '';
-  return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}"${tr}>${esc(s)}</text>`;
+  // halo = 字底下垫一圈底色，压在线上也看得清
+  const hl = halo ? ` stroke="${halo}" stroke-width="3.5" stroke-linejoin="round" paint-order="stroke"` : '';
+  const head = `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}"${hl}${tr}>`;
+  if (s && typeof s === 'object') {
+    const es = Math.round(size * 9) / 10;
+    return `${head}<tspan x="${x.toFixed(1)}">${esc(s.zh)}</tspan><tspan x="${x.toFixed(1)}" dy="${(size * 1.18).toFixed(1)}" font-size="${es}">${esc(s.en)}</tspan></text>`;
+  }
+  return `${head}${esc(raw ? clean(s) : B(s))}</text>`;
 }
 
+/** o.start = 标注文字从 x0 起往右写；o.after = 写在尺寸线右端外面（默认写在尺寸线正中间） */
 function dimH(x0, x1, y, label, o = {}) {
   const t = 4;
-  const ty = o.below ? y + 13 : y - 5;
+  const ty = o.after ? y + 4 : o.below ? y + 13 : y - 5;
+  const tx = o.after ? Math.max(x0, x1) + 8 : o.start ? Math.min(x0, x1) + 2 : (x0 + x1) / 2;
   return `<g stroke="${C.dim}" stroke-width="1" fill="none"><path d="M${x0} ${y}H${x1}M${x0} ${y - t}V${y + t}M${x1} ${y - t}V${y + t}"/></g>` +
-    text((x0 + x1) / 2, ty, label, { size: o.size || 11, fill: C.dim, anchor: 'middle' });
+    text(tx, ty, label, { size: o.size || 11, fill: C.dim, anchor: o.after || o.start ? 'start' : 'middle' });
 }
 
 function dimV(x, y0, y1, label, o = {}) {
@@ -35,9 +52,32 @@ function dimV(x, y0, y1, label, o = {}) {
 }
 
 function wrap(w, h, body, title) {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" role="img" aria-label="${esc(title)}">` +
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif" role="img" aria-label="${esc(clean(title))}">` +
     `<rect width="${w}" height="${h}" fill="#ffffff"/>${body}</svg>`;
 }
+
+/**
+ * 图名 + 图名下面的说明。中英对照时图名、每条说明下面各多一行英文，
+ * 返回 { s, dy }：dy = 图身要往下挪多少（只有中文时是 0）
+ */
+function sheetHead(w, title, subs, o = {}) {
+  const { ty = 36, ts = 19, sy = 58, ss = 12, gap = 20 } = o;
+  const [tz, te] = pair(title);
+  let s = text(28, ty, tz, { size: ts, weight: 700, raw: true });
+  let y = sy;
+  if (te) {
+    y += Math.round(ts * 0.95);
+    s += text(28, ty + Math.round(ts * 0.95), te, { size: Math.round(ts * 0.8), weight: 600, fill: EN_FILL, raw: true });
+  }
+  const lh = Math.round(ss * 1.42);
+  for (const sub of subs) {
+    const p = para(28, y, sub, (w - 56) / ss, { size: ss, fill: C.sub, lh });
+    s += p.s;
+    y = p.y + gap - lh;
+  }
+  return { s, dy: Math.max(0, y - (sy + subs.length * gap)) };
+}
+const shift = (body, dy) => (dy ? `<g transform="translate(0 ${dy})">${body}</g>` : body);
 
 /* ------------------------------------------------------------------ */
 /*  剖面                                                               */
@@ -103,7 +143,9 @@ function sectionDraw(sec, S, ox, oy, compact, wallLabel) {
   s += `<rect x="${X(-0.10)}" y="${Y(2.68)}" width="${10 * S}" height="${(268 - SECTION_BOTTOM * 100) * S}" fill="${C.wall}"/>`;
   s += `<rect x="${X(-0.10)}" y="${Y(2.68)}" width="${72 * S}" height="${8 * S}" fill="${C.wall}"/>`;
   s += text(X(0.26), Y(2.64) + 4, '原天花（楼板）', { size: compact ? 10 : 12, fill: '#fff', anchor: 'middle' });
-  s += text(X(-0.05) + 4, Y(SECTION_BOTTOM + 0.1), wallLabel, { size: compact ? 10 : 12, fill: '#fff', anchor: 'middle', rotate: -90 });
+  // 中英对照时名字长，从墙脚往上写，不然会写出墙外
+  s += isBi() ? text(X(-0.05) + 4, Y(SECTION_BOTTOM + 0.015), wallLabel, { size: compact ? 10 : 12, fill: '#fff', rotate: -90 })
+    : text(X(-0.05) + 4, Y(SECTION_BOTTOM + 0.1), wallLabel, { size: compact ? 10 : 12, fill: '#fff', anchor: 'middle', rotate: -90 });
   // 零件
   const fill = { new: C.neu, old: C.old, alu: C.alu };
   for (const p of sec.parts) {
@@ -124,21 +166,22 @@ function sectionDraw(sec, S, ox, oy, compact, wallLabel) {
     s += `<path d="M${X(l.x)} ${Y(l.z)}l${a[0] * S} ${a[1] * S}" stroke="${C.led}" stroke-width="2" stroke-dasharray="3 3"/>`;
   }
   // 标高
-  const levels = new Map([[H, '原天花']]);
-  levels.set(opt.under, opt.kind === 'wash' || opt.kind === 'e1' ? '两端边吊底' : opt.lower ? '台阶（两端边吊底）' : '边吊底');
-  if (opt.kind === 'e1' || opt.lower) levels.set(old.z[0], '下半截底');
-  else if (opt.keepOldBox) levels.set(old.z[0], '旧边吊底');
-  if (opt.baffle) levels.set(opt.baffle.z[0], '挡板底');
+  const levels = new Map([[H, ['原天花', 'Original ceiling']]]);
+  levels.set(opt.under, opt.kind === 'wash' || opt.kind === 'e1' ? ['两端边吊底', 'End L-box underside']
+    : opt.lower ? ['台阶（两端边吊底）', 'Step (= end L-box underside)'] : ['边吊底', 'L-box underside']);
+  if (opt.kind === 'e1' || opt.lower) levels.set(old.z[0], ['下半截底', 'Lower half underside']);
+  else if (opt.keepOldBox) levels.set(old.z[0], ['旧边吊底', 'Existing box-up underside']);
+  if (opt.baffle) levels.set(opt.baffle.z[0], ['挡板底', 'Baffle underside']);
   const lx = X(0.44);
-  for (const [z, name] of levels) {
+  for (const [z, [name, en]] of levels) {
     s += `<path d="M${X(sec.widest) + 5} ${Y(z)}H${lx}" stroke="${C.dim}" stroke-width="1" stroke-dasharray="4 3"/>`;
-    s += text(lx + 4, Y(z) + 4, `${name}  离地 ${z.toFixed(2)}`, { size: fs, fill: C.dim });
+    s += text(lx + 4, Y(z) + 4, P(`${name}  离地 ${z.toFixed(2)}`, `${en}, ${z.toFixed(2)} above floor`), { size: fs, fill: C.dim });
   }
   // 宽度
   const yb = Y(floor) + (compact ? 14 : 18);
-  s += dimH(X(0), X(sec.widest), yb, `总宽 ${cm(sec.widest)}`, { below: true, size: compact ? 10 : 11 });
-  if (opt.keepOldBox) s += dimH(X(0), X(old.x[1]), yb + (compact ? 24 : 28), `旧 ${cm(old.x[1])}`, { below: true, size: compact ? 10 : 11 });
-  if (sec.spot) s += text(X(sec.spot.x + 0.085), Y(sec.spot.z - 0.045), `射灯离墙 ${cm(sec.spot.x)}`, { size: compact ? 10 : 11, fill: C.sub });
+  s += dimH(X(0), X(sec.widest), yb, `${L('总宽', 'Overall width')} ${cm(sec.widest)}`, { below: true, size: compact ? 10 : 11, start: isBi() });
+  if (opt.keepOldBox) s += dimH(X(0), X(old.x[1]), yb + (compact ? 24 : 28), `${L('旧', 'Existing')} ${cm(old.x[1])}`, { below: true, size: compact ? 10 : 11, start: isBi() });
+  if (sec.spot) s += text(X(sec.spot.x + 0.085), Y(sec.spot.z - (isBi() ? 0.078 : 0.045)), `${L('射灯离墙', 'Spotlight from wall')} ${cm(sec.spot.x)}`, { size: compact ? 10 : 11, fill: C.sub });
   return s;
 }
 
@@ -156,28 +199,41 @@ export function sectionSVG(data, key, noSpots = false) {
   const removed = opt.spotZ != null && noSpots;
   const info = livingSpotInfo(data, key);
   const S = 7.5;
-  const w = 900, h = 82 + (272 - SECTION_BOTTOM * 100) * S + 30;
-  let s = text(28, 36, `做法 ${key} · ${opt.name}${removed ? '（不装客厅射灯）' : ''}`, { size: 19, weight: 700 });
-  s += text(28, 58, '沙发墙这一条的剖面（站在客厅面向阳台看：左边是沙发墙，上边是原天花）', { size: 12, fill: C.sub });
-  s += sectionBody(data, key, S, 24, 82, false, noSpots);
+  const bi = isBi();
+  const nx = bi ? 740 : 610;         // 右侧说明从哪里开始（中英对照时标高那一栏更宽）
+  const w = bi ? 1040 : 900;
+  const head = sheetHead(w, P(`做法 ${key} · ${opt.name}${removed ? '（不装客厅射灯）' : ''}`, `Option ${key} · ${E(opt.name)}${removed ? ' (no living room spotlights)' : ''}`), [
+    P('沙发墙这一条的剖面（站在客厅面向阳台看：左边是沙发墙，上边是原天花）',
+      'Section at the sofa wall, looking towards the balcony: sofa wall on the left, original ceiling on top.',
+      '沙发墙剖面，面向阳台看：左边是沙发墙，上边是原天花'),
+  ]);
+  let s = sectionBody(data, key, S, 24, 82, false, noSpots);
   const lines = [
-    opt.shape,
-    removed ? '这个做法不装客厅射灯，沙发墙这一条只有灯带；检修口照留，灯带的驱动要用'
-      : info ? `射灯：${info.count} 个，光束角 ${info.beam}°，离墙 ${cm(info.fromWall)}，${info.spacing ? `间距 ${info.spacing.toFixed(2)} m，` : ''}嵌在离地 ${opt.spotZ.toFixed(2)} 的底面；光斑最亮尖离地约 ${info.tip.toFixed(2)} m` : '没有射灯；洗墙灯带藏在旧边吊底下，朝墙往下',
-    opt.kind === 'wash' ? '沙发墙这侧没有朝上的灯槽；阳台端、餐厅端的灯槽照常做' : '灯带在灯槽里，离挡边内侧 7 cm，发光面朝上，只照亮天花',
-    opt.caveat && !(removed && /光斑/.test(opt.caveat)) ? `注意：${opt.caveat}` : '',
+    bi ? '' : opt.shape,
+    removed ? P('这个做法不装客厅射灯，沙发墙这一条只有灯带；检修口照留，灯带的驱动要用',
+      'No living room spotlights; LED strip only. Keep the access panel for the LED driver.',
+      '不装客厅射灯，只有灯带；检修口照留')
+      : info ? P(`射灯：${info.count} 个，光束角 ${info.beam}°，离墙 ${cm(info.fromWall)}，${info.spacing ? `间距 ${info.spacing.toFixed(2)} m，` : ''}嵌在离地 ${opt.spotZ.toFixed(2)} 的底面；光斑最亮尖离地约 ${info.tip.toFixed(2)} m`,
+        `Spotlights: ${info.count} nos., beam ${info.beam}°, ${cm(info.fromWall)} from wall, ${info.spacing ? `spacing ${info.spacing.toFixed(2)} m, ` : ''}recessed in the underside at ${opt.spotZ.toFixed(2)}.`,
+        `射灯 ${info.count} 个，光束角 ${info.beam}°，离墙 ${cm(info.fromWall)}${info.spacing ? `，间距 ${info.spacing.toFixed(2)} m` : ''}，嵌在离地 ${opt.spotZ.toFixed(2)} 的底面`)
+      : P('没有射灯；洗墙灯带藏在旧边吊底下，朝墙往下', 'No spotlights. Wall-wash LED strip hidden under the existing box-up, shining down the wall.'),
+    opt.kind === 'wash' ? P('沙发墙这侧没有朝上的灯槽；阳台端、餐厅端的灯槽照常做', 'No up-facing cove on the sofa wall side. Balcony-end and dining-end coves as usual.')
+      : P('灯带在灯槽里，离挡边内侧 7 cm，发光面朝上，只照亮天花', 'LED strip in the cove, 7 cm from the inside of the lip, facing up.', '灯带在灯槽里，离挡边内侧 7 cm，朝上'),
+    opt.caveat && !(removed && /光斑/.test(opt.caveat)) ? P(`注意：${opt.caveat}`, `Take note: ${E(opt.caveat)}`) : '',
   ].filter(Boolean);
   // 右侧说明
   let yy = 120;
-  s += text(610, yy, '说明', { size: 13, weight: 700 }); yy += 8;
+  s += text(nx, yy, '说明', { size: 13, weight: 700 }); yy += 8;
   for (const t of lines) {
-    for (const row of breakText(t, 22)) { yy += 19; s += text(610, yy, row, { size: 12, fill: C.sub }); }
-    yy += 8;
+    const p = para(nx, yy + 19, t, 22, { size: 12, fill: C.sub, lh: 19 });
+    s += p.s;
+    yy = p.y - 19 + 8;
   }
   const items = [[C.old, '旧边吊（保留）'], [C.neu, '新做的'], [C.alu, '铝槽'], [C.led, '灯带']];
   if (opt.spotZ != null && !removed) items.push([C.spot, '射灯']);
-  s += legend(610, yy + 16, items);
-  return wrap(w, h, s, `做法 ${key} 剖面`);
+  s += legend(nx, yy + 16, items);
+  const h = Math.max(82 + (272 - SECTION_BOTTOM * 100) * S + 30, yy + 16 + items.length * 20 + 16);
+  return wrap(w, h + head.dy, head.s + shift(s, head.dy), `做法 ${key} 剖面`);
 }
 
 /** 按宽度折行：汉字算 1，英文数字算 0.55；不把数字、单位拆开，行首不放标点 */
@@ -192,6 +248,18 @@ function breakText(t, width) {
     cur += tok; len += tw;
   }
   if (cur.trim()) rows.push(cur.trim());
+  return rows;
+}
+
+/** 英文按单词折行。width 的单位跟 breakText 一样：一个汉字宽 */
+function breakEn(t, width) {
+  const wide = (str) => [...str].reduce((n, ch) => n + (ch.charCodeAt(0) > 255 ? 1 : 0.56), 0);
+  const rows = [];
+  let cur = '';
+  for (const word of String(t).split(' ')) {
+    if (cur && wide(`${cur} ${word}`) > width) { rows.push(cur); cur = word; } else cur = cur ? `${cur} ${word}` : word;
+  }
+  if (cur) rows.push(cur);
   return rows;
 }
 
@@ -223,57 +291,61 @@ const pts = (arr, X, Y) => arr.map((p) => `${X(p[0]).toFixed(1)},${Y(p[1]).toFix
 
 export function livingPlanSVG(data, key, noSpots = false) {
   const Lc = data.ceiling.living, c = Lc.common, opt = Lc.options[key];
-  const W = Lc.x[1], L = Lc.y[1];
+  const W = Lc.x[1], LEN = Lc.y[1];
   const S = 118, ox = 150, oy = 150;
   const X = (x) => ox + x * S, Y = (y) => oy + y * S;
-  const w = ox + W * S + 300, h = oy + L * S + 70;
+  const w = ox + W * S + 300 + (isBi() ? 280 : 0), h = oy + LEN * S + 70;
   const old = data.ceiling.oldBox;
-  let s = text(28, 36, `客厅天花布置 · 做法 ${key}（${opt.name}${opt.spotZ != null && noSpots ? '，不装客厅射灯' : ''}）`, { size: 19, weight: 700 });
-  s += text(28, 58, '从上往下看，方向跟平面图一致：上边是阳台，左边是沙发墙。单位 m。', { size: 12, fill: C.sub });
-  s += `<rect x="${X(0)}" y="${Y(0)}" width="${W * S}" height="${L * S}" fill="#fafafa" stroke="${C.line}" stroke-width="2.5"/>`;
+  const head = sheetHead(w, P(`客厅天花布置 · 做法 ${key}（${opt.name}${opt.spotZ != null && noSpots ? '，不装客厅射灯' : ''}）`,
+    `Living room ceiling layout · Option ${key} (${E(opt.name)}${opt.spotZ != null && noSpots ? ', no living room spotlights' : ''})`), [
+    P('从上往下看，方向跟平面图一致：上边是阳台，左边是沙发墙。单位 m。', 'Plan view, same way round as the floor plan: balcony on top, sofa wall on the left. Units: m.', '从上往下看：上边是阳台，左边是沙发墙。单位 m。'),
+  ]);
+  let s = `<rect x="${X(0)}" y="${Y(0)}" width="${W * S}" height="${LEN * S}" fill="#fafafa" stroke="${C.line}" stroke-width="2.5"/>`;
   const wE = c.endBand, R = c.cornerRadius;
   const mid = c.lipThickness + c.ledFromLip;
   const sched = stripSchedule(data, key);
   if (opt.kind === 'wash') {
     const x0 = opt.baffle.x[1];
     s += `<rect x="${X(x0)}" y="${Y(0)}" width="${(W - x0) * S}" height="${wE * S}" fill="${C.neu}" stroke="${C.line}"/>`;
-    s += `<rect x="${X(x0)}" y="${Y(L - wE)}" width="${(W - x0) * S}" height="${wE * S}" fill="${C.neu}" stroke="${C.line}"/>`;
-    s += `<rect x="${X(0)}" y="${Y(0)}" width="${old.x[1] * S}" height="${L * S}" fill="${C.old}" stroke="${C.line}"/>`;
-    s += `<rect x="${X(opt.baffle.x[0])}" y="${Y(0)}" width="${Math.max(2, (opt.baffle.x[1] - opt.baffle.x[0]) * S)}" height="${L * S}" fill="${C.neu}" stroke="${C.line}"/>`;
-    s += `<path d="M${X(x0)} ${Y(wE - mid)}H${X(W)}M${X(x0)} ${Y(L - wE + mid)}H${X(W)}" stroke="${C.led}" stroke-width="2.5"/>`;
-    s += `<path d="M${X(opt.wash.x)} ${Y(0.02)}V${Y(L - 0.02)}" stroke="${C.led}" stroke-width="2.5" stroke-dasharray="7 4"/>`;
-    s += text(X(0.2), Y(2.25), `洗墙灯带 ${sched.living[2].length.toFixed(2)}（藏在旧边吊底下，虚线）`, { size: 11.5, fill: LED_TEXT, rotate: 0 });
-    s += text(X((W + x0) / 2 + 0.5), Y(wE + 0.14), `灯带 ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
-    s += text(X((W + x0) / 2 + 0.5), Y(L - wE - 0.08), `灯带 ${sched.living[1].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += `<rect x="${X(x0)}" y="${Y(LEN - wE)}" width="${(W - x0) * S}" height="${wE * S}" fill="${C.neu}" stroke="${C.line}"/>`;
+    s += `<rect x="${X(0)}" y="${Y(0)}" width="${old.x[1] * S}" height="${LEN * S}" fill="${C.old}" stroke="${C.line}"/>`;
+    s += `<rect x="${X(opt.baffle.x[0])}" y="${Y(0)}" width="${Math.max(2, (opt.baffle.x[1] - opt.baffle.x[0]) * S)}" height="${LEN * S}" fill="${C.neu}" stroke="${C.line}"/>`;
+    s += `<path d="M${X(x0)} ${Y(wE - mid)}H${X(W)}M${X(x0)} ${Y(LEN - wE + mid)}H${X(W)}" stroke="${C.led}" stroke-width="2.5"/>`;
+    s += `<path d="M${X(opt.wash.x)} ${Y(0.02)}V${Y(LEN - 0.02)}" stroke="${C.led}" stroke-width="2.5" stroke-dasharray="7 4"/>`;
+    s += text(X(0.2), Y(2.25), P(`洗墙灯带 ${sched.living[2].length.toFixed(2)}（藏在旧边吊底下，虚线）`, `Wall-wash LED strip ${sched.living[2].length.toFixed(2)} (hidden under existing box-up, dashed)`), { size: 11.5, fill: LED_TEXT, rotate: 0 });
+    s += text(X((W + x0) / 2 + 0.5), Y(wE + 0.14), `${L('灯带', 'LED strip')} ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(X((W + x0) / 2 + 0.5), Y(LEN - wE - 0.08), `${L('灯带', 'LED strip')} ${sched.living[1].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
   } else {
     const wS = opt.sofaWidth;
-    const closure = [[W, L], [0, L], [0, 0], [W, 0]];
-    s += `<polygon points="${pts([...uPath(W, L, wS, wE, wE, R, 0, 14), ...closure], X, Y)}" fill="${C.neu}" stroke="${C.line}"/>`;
-    s += `<polyline points="${pts(uPath(W, L, wS, wE, wE, R, c.trough, 14), X, Y)}" fill="none" stroke="${C.sub}" stroke-dasharray="4 3"/>`;
+    const closure = [[W, LEN], [0, LEN], [0, 0], [W, 0]];
+    s += `<polygon points="${pts([...uPath(W, LEN, wS, wE, wE, R, 0, 14), ...closure], X, Y)}" fill="${C.neu}" stroke="${C.line}"/>`;
+    s += `<polyline points="${pts(uPath(W, LEN, wS, wE, wE, R, c.trough, 14), X, Y)}" fill="none" stroke="${C.sub}" stroke-dasharray="4 3"/>`;
     if (opt.kind === 'e1') {
       const b = opt.block.x[1];
-      s += `<rect x="${X(0)}" y="${Y(0)}" width="${b * S}" height="${L * S}" fill="${C.neu}" stroke="${C.line}"/>`;
-      const c1 = [wS + R, wE + R], c2 = [wS + R, L - wE - R];
+      s += `<rect x="${X(0)}" y="${Y(0)}" width="${b * S}" height="${LEN * S}" fill="${C.neu}" stroke="${C.line}"/>`;
+      const c1 = [wS + R, wE + R], c2 = [wS + R, LEN - wE - R];
       const rl = R - 0.015, yb = wE - mid;
       s += `<polyline points="${pts([[W, yb], [c1[0], yb]], X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
-      s += `<polyline points="${pts([[c2[0], L - yb], [W, L - yb]], X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
+      s += `<polyline points="${pts([[c2[0], LEN - yb], [W, LEN - yb]], X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
       s += `<polyline points="${pts([...arc(c1, rl, -Math.PI / 2, -Math.PI, 12), ...arc(c2, rl, Math.PI, Math.PI / 2, 12)], X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
     } else {
-      s += `<polyline points="${pts(uPath(W, L, wS, wE, wE, R, mid, 14), X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
-      if (opt.lower) s += `<rect x="${X(0)}" y="${Y(0)}" width="${opt.lower.x[1] * S}" height="${L * S}" fill="none" stroke="${C.line}" stroke-dasharray="6 3"/>`;
-      if (opt.keepOldBox && !opt.lower) s += `<rect x="${X(0)}" y="${Y(0)}" width="${old.x[1] * S}" height="${L * S}" fill="${C.old}" stroke="${C.line}"/>`;
+      s += `<polyline points="${pts(uPath(W, LEN, wS, wE, wE, R, mid, 14), X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
+      if (opt.lower) s += `<rect x="${X(0)}" y="${Y(0)}" width="${opt.lower.x[1] * S}" height="${LEN * S}" fill="none" stroke="${C.line}" stroke-dasharray="6 3"/>`;
+      if (opt.keepOldBox && !opt.lower) s += `<rect x="${X(0)}" y="${Y(0)}" width="${old.x[1] * S}" height="${LEN * S}" fill="${C.old}" stroke="${C.line}"/>`;
     }
     s += dimH(X(0), X(wS), Y(3.72), `${wS.toFixed(2)}`, { below: true });
-    s += text(X(wS + R * 0.55), Y(wE + R * 0.5 + 0.12), `R${R.toFixed(2)} · 弧长 ${sched.living[1].length.toFixed(2)}`, { size: 11, fill: C.dim });
-    s += text(X(wS + R * 0.55), Y(L - wE - R * 0.35), `R${R.toFixed(2)} · 弧长 ${sched.living[3].length.toFixed(2)}`, { size: 11, fill: C.dim });
+    s += text(X(wS + R * 0.55), Y(wE + R * 0.5 + 0.12), `R${R.toFixed(2)} · ${L('弧长', 'curve')} ${sched.living[1].length.toFixed(2)}`, { size: 11, fill: C.dim });
+    s += text(X(wS + R * 0.55), Y(LEN - wE - R * 0.35), `R${R.toFixed(2)} · ${L('弧长', 'curve')} ${sched.living[3].length.toFixed(2)}`, { size: 11, fill: C.dim });
     // 每段灯带的长度
-    s += text(X((W + wS + R) / 2 + 0.35), Y(wE + 0.14), `灯带 ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
-    s += text(X((W + wS + R) / 2 + 0.35), Y(L - wE - 0.08), `灯带 ${sched.living[4].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
-    s += text(X(wS + 0.14), Y(1.6), `灯带 ${sched.living[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle', rotate: -90 });
+    const lx = X((W + wS + R) / 2 + (isBi() ? 0.6 : 0.35));
+    s += text(lx, Y(wE + 0.14), `${L('灯带', 'LED strip')} ${sched.living[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(lx, Y(LEN - wE - 0.08), `${L('灯带', 'LED strip')} ${sched.living[4].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+    s += text(X(wS + 0.14), Y(1.6), `${L('灯带', 'LED strip')} ${sched.living[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle', rotate: -90 });
   }
   s += dimV(X(1.9), Y(0), Y(wE), `${wE.toFixed(2)}`);
-  s += dimV(X(1.9), Y(L - wE), Y(L), `${wE.toFixed(2)}`);
+  s += dimV(X(1.9), Y(LEN - wE), Y(LEN), `${wE.toFixed(2)}`);
   // 射灯 + 检修口
+  let over = '';                               // 要压在吊扇圈上面的字，最后画
   const removed = opt.spotZ != null && noSpots;
   if (opt.spotZ != null) {
     const sx = c.spots.fromWall, ys = c.spots.y;
@@ -282,14 +354,16 @@ export function livingPlanSVG(data, key, noSpots = false) {
         s += `<circle cx="${X(sx)}" cy="${Y(y)}" r="${0.045 * S}" fill="#fff" stroke="${C.line}" stroke-width="1.4"/><path d="M${X(sx) - 8} ${Y(y)}h16M${X(sx)} ${Y(y) - 8}v16" stroke="${C.line}" stroke-width="0.8"/>`;
         s += text(X(-0.12), Y(y) + 4, `S${i + 1}`, { size: 11.5, anchor: 'end', weight: 700 });
       });
-      const chain = [0, ...ys, L];
+      const chain = [0, ...ys, LEN];
       for (let i = 0; i < chain.length - 1; i++) s += dimV(X(-0.52), Y(chain[i]), Y(chain[i + 1]), (chain[i + 1] - chain[i]).toFixed(2), { left: true });
-      s += dimH(X(0), X(sx), Y(ys[0]) - 20, '', {});
-      s += text(X(sx) + 34, Y(ys[0]) - 16, `离墙 ${sx.toFixed(2)}`, { size: 11, fill: C.dim });
+      // 中英对照时字长，挪到 S1、S2 中间的空白处，不压转角的灯带
+      const yd = isBi() && ys.length > 1 ? Y((ys[0] + ys[1]) / 2) : Y(ys[0]) - 20;
+      s += dimH(X(0), X(sx), yd, '', {});
+      s += text(X(sx) + 34, yd + 4, `${L('离墙', 'from wall')} ${sx.toFixed(2)}`, { size: 11, fill: C.dim });
     }
     const hr = hatchRect(data, key);
     s += `<rect x="${X(hr.x0)}" y="${Y(hr.y0)}" width="${hr.width * S}" height="${hr.length * S}" fill="none" stroke="${C.dim}" stroke-dasharray="4 3"/>`;
-    s += text(X(Math.max(hr.x1, sx + 0.1)) + 8, Y((hr.y0 + hr.y1) / 2) + 4, `检修口 ${c.hatch.id}  ${hr.width.toFixed(2)} × ${hr.length.toFixed(2)}`, { size: 11, fill: C.dim });
+    over += text(X(Math.max(hr.x1, sx + 0.1)) + 8, Y((hr.y0 + hr.y1) / 2) + 4, `${L('检修口', 'Access panel')} ${c.hatch.id}  ${hr.width.toFixed(2)} × ${hr.length.toFixed(2)}`, { size: 11, fill: C.dim, halo: '#fafafa' });
   }
   // 吊扇
   const fan = data.furniture.find((f) => f.type === 'fan' && f.room === 'living');
@@ -298,21 +372,24 @@ export function livingPlanSVG(data, key, noSpots = false) {
     s += `<circle cx="${X(fx)}" cy="${Y(fy)}" r="${fr * S}" fill="none" stroke="${C.sub}" stroke-dasharray="6 4"/>`;
     s += text(X(fx), Y(fy) + 4, '吊扇', { size: 11.5, fill: C.sub, anchor: 'middle' });
   }
+  s += over;
   // 外围尺寸和朝向
-  s += dimH(X(0), X(W), Y(0) - 26, `客厅宽 ${W.toFixed(3)}（实测）`);
-  s += dimV(X(W) + 30, Y(0), Y(L), `客厅段 ${L.toFixed(2)}（待现场确认）`);
+  s += dimH(X(0), X(W), Y(0) - 26, L(`客厅宽 ${W.toFixed(3)}（实测）`, 'Living width, measured'));
+  s += dimV(X(W) + 30, Y(0), Y(LEN), P(`客厅段 ${LEN.toFixed(2)}（待现场确认）`, 'Living length, to confirm on site'));
   s += text(X(W / 2), Y(0) - 50, '↑ 阳台', { size: 12.5, anchor: 'middle', weight: 700 });
-  s += text(X(W / 2), Y(L) + 30, '↓ 餐厅（横向旧边吊）', { size: 12.5, anchor: 'middle', weight: 700 });
-  s += text(X(0) - 98, Y(L / 2), '沙发墙', { size: 12.5, anchor: 'middle', weight: 700, rotate: -90 });
+  s += text(X(W / 2), Y(LEN) + 30, '↓ 餐厅（横向旧边吊）', { size: 12.5, anchor: 'middle', weight: 700 });
+  s += text(X(0) - 98, Y(LEN / 2), '沙发墙', { size: 12.5, anchor: 'middle', weight: 700, rotate: -90 });
   s += text(X(W) + 14, Y(0.9), '电视墙（空调侧，不做边吊）', { size: 11.5, fill: C.sub, rotate: 90 });
-  s += legend(X(W) + 70, Y(L) - 96, [[C.neu, '新做的边吊'], [C.old, '旧边吊'], [C.led, '灯带']]);
-  if (!removed && opt.spotZ != null) s += text(X(W) + 70, Y(L) - 126, `射灯 ${c.spots.y.length} 个，光束角 ${c.spots.beam}°`, { size: 11.5, fill: C.sub });
+  s += legend(X(W) + 70, Y(LEN) - 96, [[C.neu, '新做的边吊'], [C.old, '旧边吊'], [C.led, '灯带']]);
+  if (!removed && opt.spotZ != null) s += text(X(W) + 70, Y(LEN) - 126, L(`射灯 ${c.spots.y.length} 个，光束角 ${c.spots.beam}°`, `${c.spots.y.length} spotlights, beam ${c.spots.beam}°`), { size: 11.5, fill: C.sub });
   // 灯带和铝槽小计
-  s += text(X(W) + 70, Y(L) - 196, `灯带共 ${sched.sum(sched.living).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
-  s += text(X(W) + 70, Y(L) - 177, `铝槽直段 ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `，圆弧 ${sched.arcCount(sched.living)} 处 ${sched.arcs(sched.living).toFixed(2)} m` : ''), { size: 11.5, fill: C.sub });
-  s += text(X(W) + 70, Y(L) - 159, '净长，不含损耗；明细见「灯带和铝槽清单」', { size: 10.5, fill: C.sub });
-  s += text(X(W) + 70, Y(L) - 108, `边吊底离地 ${opt.under.toFixed(2)}${removed ? '，不装客厅射灯' : opt.spotZ != null && opt.spotZ !== opt.under ? `，射灯在 ${opt.spotZ.toFixed(2)} 那层` : ''}`, { size: 11.5, fill: C.sub });
-  return wrap(w, h, s, '客厅天花布置');
+  s += text(X(W) + 70, Y(LEN) - 196, `${L('灯带共', 'LED strip total')} ${sched.sum(sched.living).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
+  s += text(X(W) + 70, Y(LEN) - 177, L(`铝槽直段 ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `，圆弧 ${sched.arcCount(sched.living)} 处 ${sched.arcs(sched.living).toFixed(2)} m` : ''),
+    `Profile: straight ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `, ${sched.arcCount(sched.living)} curves ${sched.arcs(sched.living).toFixed(2)} m` : '')), { size: 11.5, fill: C.sub });
+  s += text(X(W) + 70, Y(LEN) - 159, '净长，不含损耗；明细见「灯带和铝槽清单」', { size: 10.5, fill: C.sub });
+  s += text(X(W) + 70, Y(LEN) - 108, L(`边吊底离地 ${opt.under.toFixed(2)}${removed ? '，不装客厅射灯' : opt.spotZ != null && opt.spotZ !== opt.under ? `，射灯在 ${opt.spotZ.toFixed(2)} 那层` : ''}`,
+    `L-box underside ${opt.under.toFixed(2)}${removed ? ', no spotlights' : opt.spotZ != null && opt.spotZ !== opt.under ? `; spotlights at ${opt.spotZ.toFixed(2)}` : ''}`), { size: 11.5, fill: C.sub });
+  return wrap(w, h + head.dy, head.s + shift(s, head.dy), '客厅天花布置');
 }
 
 export function masterPlanSVG(data, beam) {
@@ -322,13 +399,17 @@ export function masterPlanSVG(data, beam) {
   // 画成跟平面图同向：床头墙在右，窗墙在上
   const X = (u) => ox + (U - u) * S, Y = (v) => oy + v * S;
   const ob = m.oldBox;
-  const w = ox + U * S + 320 + 480, h = oy + VV * S + 70;
+  const bi = isBi();
+  const w = ox + U * S + 320 + 480 + (bi ? 300 : 0), h = oy + VV * S + 70;
   const mid = c.lipThickness + c.ledFromLip;
   const cc = [m.headBand + R, m.windowBand + R];
   const path = (o) => [[U, m.windowBand - o], ...arc(cc, R + o, -Math.PI / 2, -Math.PI, 14), [m.headBand - o, VV]];
-  let s = text(28, 36, `主卧天花布置 · L 形边吊${ob ? '（床头墙按客厅做法 B：旧边吊保留 + 外面加一层 150）' : ''}`, { size: 19, weight: 700 });
-  s += text(28, 58, '从上往下看，方向跟平面图一致：上边是窗墙，右边是床头墙。单位 m。', { size: 12, fill: C.sub });
-  s += `<rect x="${X(U)}" y="${Y(0)}" width="${U * S}" height="${VV * S}" fill="#fafafa" stroke="${C.line}" stroke-width="2.5"/>`;
+  const head = sheetHead(w, P(`主卧天花布置 · L 形边吊${ob ? '（床头墙按客厅做法 B：旧边吊保留 + 外面加一层 150）' : ''}`,
+    `Master Bedroom ceiling layout · L-shaped L-box${ob ? ' (bedhead wall as living room Option B)' : ''}`,
+    `主卧天花布置 · L 形边吊${ob ? '（床头墙按客厅做法 B）' : ''}`), [
+    P('从上往下看，方向跟平面图一致：上边是窗墙，右边是床头墙。单位 m。', 'Plan view: window wall on top, bedhead wall on the right. Units: m.', '从上往下看：上边是窗墙，右边是床头墙。单位 m。'),
+  ]);
+  let s = `<rect x="${X(U)}" y="${Y(0)}" width="${U * S}" height="${VV * S}" fill="#fafafa" stroke="${C.line}" stroke-width="2.5"/>`;
   s += `<polygon points="${pts([...path(0), [0, VV], [0, 0], [U, 0]], X, Y)}" fill="${C.neu}" stroke="${C.line}"/>`;
   s += `<polyline points="${pts(path(c.trough), X, Y)}" fill="none" stroke="${C.sub}" stroke-dasharray="4 3"/>`;
   s += `<polyline points="${pts(path(mid), X, Y)}" fill="none" stroke="${C.led}" stroke-width="2.5"/>`;
@@ -338,14 +419,16 @@ export function masterPlanSVG(data, beam) {
   if (bed) {
     const u0 = m.headWallX - bed.x[1], u1 = m.headWallX - bed.x[0], v0 = bed.y[0] - m.windowWallY, v1 = bed.y[1] - m.windowWallY;
     s += `<rect x="${X(u1)}" y="${Y(v0)}" width="${(u1 - u0) * S}" height="${(v1 - v0) * S}" fill="none" stroke="${C.sub}" stroke-dasharray="6 4"/>`;
-    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 28, `床 ${(v1 - v0).toFixed(2)} 宽`, { size: 12, fill: C.sub, anchor: 'middle' });
-    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 11, `离衣柜 ${(VV - v1).toFixed(2)} · 离窗墙 ${v0.toFixed(2)}`, { size: 10.5, fill: C.sub, anchor: 'middle' });
+    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 28, L(`床 ${(v1 - v0).toFixed(2)} 宽`, 'Bed width'), { size: 12, fill: C.sub, anchor: 'middle' });
+    s += text(X((u0 + u1) / 2 + 0.3), Y(v1) - 11, `离衣柜 ${(VV - v1).toFixed(2)} · 离窗墙 ${v0.toFixed(2)}`, { size: 10.5, fill: C.sub, anchor: 'middle', raw: true });
+    // 英文写在床的虚线框下面，不跟吊扇的圆叠在一起
+    if (bi) s += text(X((u0 + u1) / 2 + 0.3), Y(v1) + 13, `${(VV - v1).toFixed(2)} from wardrobe · ${v0.toFixed(2)} from window wall`, { size: 10, fill: C.sub, anchor: 'middle' });
   }
   const fan = data.furniture.find((f) => f.type === 'fan' && f.room === 'master');
   if (fan) {
     const fu = m.headWallX - (fan.x[0] + fan.x[1]) / 2, fv = (fan.y[0] + fan.y[1]) / 2 - m.windowWallY, fr = (fan.x[1] - fan.x[0]) / 2;
     s += `<circle cx="${X(fu)}" cy="${Y(fv)}" r="${fr * S}" fill="none" stroke="${C.sub}" stroke-dasharray="2 4"/>`;
-    s += text(X(fu), Y(fv) - fr * S - 6, `吊扇 F2（u ${fu.toFixed(2)}，v ${fv.toFixed(2)}）`, { size: 11, fill: C.sub, anchor: 'middle' });
+    s += text(X(fu), Y(fv) - fr * S - 15, L(`吊扇 F2（u ${fu.toFixed(2)}，v ${fv.toFixed(2)}）`, 'Ceiling fan'), { size: 11, fill: C.sub, anchor: 'middle' });
   }
   let prev = 0;
   for (const sp of m.spots) {
@@ -358,42 +441,55 @@ export function masterPlanSVG(data, beam) {
   s += dimV(X(0) + 26, Y(prev), Y(VV), '');
   s += text(X(0) + 44, Y((prev + VV) / 2) + 4, (VV - prev).toFixed(2), { size: 11, fill: C.dim });
   s += dimH(X(m.spots[0].u), X(0), Y(m.spots[0].v) - 20, '');
-  s += text(X(m.spots[0].u) - 8, Y(m.spots[0].v) - 16, `离墙 ${m.spots[0].u.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
+  s += text(X(m.spots[0].u) - 8, Y(m.spots[0].v) - 16, `${L('离墙', 'from wall')} ${m.spots[0].u.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
   const hs = m.hatch.size;
   const hu0 = ob ? ob.u[1] + 0.01 : 0.01;      // 检修口让开旧边吊
   s += `<rect x="${X(hu0 + hs[0])}" y="${Y(m.hatch.v - hs[1] / 2)}" width="${hs[0] * S}" height="${hs[1] * S}" fill="none" stroke="${C.dim}" stroke-dasharray="4 3"/>`;
-  s += text(X(hu0 + hs[0]) - 6, Y(m.hatch.v) + 4, `检修口 ${m.hatch.id}`, { size: 11, fill: C.dim, anchor: 'end' });
+  s += text(X(hu0 + hs[0]) - 6, Y(m.hatch.v) + 4, `${L('检修口', 'Access panel')} ${m.hatch.id}`, { size: 11, fill: C.dim, anchor: 'end' });
   s += dimH(X(m.headBand), X(0), Y(3.0), m.headBand.toFixed(2), { below: true });
   s += dimV(X(1.9), Y(0), Y(m.windowBand), m.windowBand.toFixed(2), { left: true });
   const sched = stripSchedule(data, data.ceiling.living.default);
-  s += text(X(m.headBand + R * 0.6), Y(m.windowBand + R * 0.55), `R${R.toFixed(2)} · 弧长 ${sched.master[1].length.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
+  s += text(X(m.headBand + R * 0.6), Y(m.windowBand + R * 0.55), `R${R.toFixed(2)} · ${L('弧长', 'curve')} ${sched.master[1].length.toFixed(2)}`, { size: 11, fill: C.dim, anchor: 'end' });
   // 每段灯带的长度
-  s += text(X(2.05), Y(m.windowBand + 0.14), `灯带 ${sched.master[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
-  s += text(X(m.headBand + 0.08), Y(3.46), `灯带 ${sched.master[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'end' });
-  s += text(X(0) + 120, Y(VV) - 122, `灯带共 ${sched.sum(sched.master).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
-  s += text(X(0) + 120, Y(VV) - 103, `铝槽直段 ${sched.straight(sched.master).toFixed(2)} m，圆弧 ${sched.arcCount(sched.master)} 处 ${sched.arcs(sched.master).toFixed(2)} m`, { size: 11.5, fill: C.sub });
+  s += text(X(2.05), Y(m.windowBand + 0.14), `${L('灯带', 'LED strip')} ${sched.master[0].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'middle' });
+  s += text(X(m.headBand + 0.08), Y(3.46), `${L('灯带', 'LED strip')} ${sched.master[2].length.toFixed(2)}`, { size: 11.5, fill: LED_TEXT, anchor: 'end' });
+  s += text(X(0) + 120, Y(VV) - 122, `${L('灯带共', 'LED strip total')} ${sched.sum(sched.master).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
+  s += text(X(0) + 120, Y(VV) - 103, L(`铝槽直段 ${sched.straight(sched.master).toFixed(2)} m，圆弧 ${sched.arcCount(sched.master)} 处 ${sched.arcs(sched.master).toFixed(2)} m`,
+    `Profile: straight ${sched.straight(sched.master).toFixed(2)} m, ${sched.arcCount(sched.master)} curve ${sched.arcs(sched.master).toFixed(2)} m`), { size: 11.5, fill: C.sub });
   s += text(X(0) + 120, Y(VV) - 85, '净长，不含损耗', { size: 10.5, fill: C.sub });
-  s += dimH(X(U), X(0), Y(0) - 26, `宽 ${U.toFixed(2)}（实测）`);
+  s += dimH(X(U), X(0), Y(0) - 26, L(`宽 ${U.toFixed(2)}（实测）`, 'Width, measured'));
   s += dimV(X(U) - 26, Y(0), Y(VV), '', { left: true });
-  s += text(X(U) - 40, Y(VV / 2), `床头墙 ${VV.toFixed(2)}（实测，到衣柜前面）`, { size: 11, fill: C.dim, anchor: 'middle', rotate: -90 });
+  s += text(X(U) - 40, Y(VV / 2), L(`床头墙 ${VV.toFixed(2)}（实测，到衣柜前面）`, 'Bedhead wall, measured to wardrobe front'), { size: 11, fill: C.dim, anchor: 'middle', rotate: -90 });
   s += text(X(U / 2), Y(0) - 50, '↑ 窗墙', { size: 12.5, anchor: 'middle', weight: 700 });
   s += text(X(0) + 96, Y(VV / 2), '床头墙（外墙）', { size: 12.5, anchor: 'middle', weight: 700, rotate: 90 });
   s += text(X(U / 2), Y(VV) + 30, '↓ 衣柜 / 主卫门', { size: 12.5, anchor: 'middle', weight: 700 });
-  s += text(X(0) + 120, Y(VV) - 64, `边吊底离地 ${m.under.toFixed(2)}`, { size: 11.5, fill: C.sub });
-  s += text(X(0) + 120, Y(VV) - 44, `射灯光束角 ${beam}°（24° / 36° 待定）`, { size: 11.5, fill: C.sub });
+  s += text(X(0) + 120, Y(VV) - 64, `${L('边吊底离地', 'L-box underside above floor')} ${m.under.toFixed(2)}`, { size: 11.5, fill: C.sub });
+  s += text(X(0) + 120, Y(VV) - 44, L(`射灯光束角 ${beam}°（24° / 36° 待定）`, `Spotlight beam ${beam}° (24° or 36°, not decided)`), { size: 11.5, fill: C.sub });
   s += legend(X(0) + 120, Y(VV) - 28, ob ? [[C.neu, '新做的边吊'], [C.old, '旧边吊（保留）'], [C.led, '灯带']] : [[C.neu, '新做的边吊'], [C.led, '灯带']]);
   // 右边附一张床头墙这一条的剖面
-  const ix = X(0) + 330, iy = 96;
-  s += text(ix + 8, iy + 14, '床头墙这一条的剖面（从窗墙往衣柜方向看）', { size: 13, weight: 700 });
-  s += sectionDraw(masterSectionParts(data), 4.2, ix, iy + 26, true, '床头墙');
+  const ix = X(0) + 330 + (bi ? 240 : 0), iy = 96;
+  s += text(ix + 8, iy + 14, P('床头墙这一条的剖面（从窗墙往衣柜方向看）', 'Section at the bedhead wall (looking from window wall to wardrobe)', '床头墙剖面（从窗墙往衣柜方向看）'), { size: 13, weight: 700 });
+  s += sectionDraw(masterSectionParts(data), 4.2, ix, iy + 26 + (bi ? 12 : 0), true, '床头墙');
+  const ids = m.spots.map((sp) => sp.id);
   const notes = ob ? [
-    `旧边吊保留：宽 ${cm(ob.u[1])}、高 ${cm(ob.z[1] - ob.z[0])}，底离地 ${ob.z[0].toFixed(2)}（尺寸照客厅的取，待现场量）`,
-    `外面新做一层：做到离墙 ${cm(m.headBand)}，底离地 ${m.under.toFixed(2)}`,
-    `射灯 ${m.spots.map((sp) => sp.id).join('、')} 装在新做的那层底面，离墙 ${cm(m.spots[0].u)}`,
-    '窗墙那一条按一层 150 做（有没有旧边吊待确认）',
-  ] : [`一层 150：做到离墙 ${cm(m.headBand)}，底离地 ${m.under.toFixed(2)}`, `射灯离墙 ${cm(m.spots[0].u)}`];
-  notes.forEach((t, i) => { s += text(ix + 8, iy + 26 + (272 - SECTION_BOTTOM * 100) * 4.2 + 34 + i * 20, `· ${t}`, { size: 11.5, fill: C.sub }); });
-  return wrap(w, h, s, '主卧天花布置');
+    P(`旧边吊保留：宽 ${cm(ob.u[1])}、高 ${cm(ob.z[1] - ob.z[0])}，底离地 ${ob.z[0].toFixed(2)}（尺寸照客厅的取，待现场量）`,
+      `Keep existing box-up: ${cm(ob.u[1])} wide, ${cm(ob.z[1] - ob.z[0])} deep, underside ${ob.z[0].toFixed(2)} (assumed, measure on site)`,
+      `旧边吊保留：宽 ${cm(ob.u[1])}、高 ${cm(ob.z[1] - ob.z[0])}，底离地 ${ob.z[0].toFixed(2)}（待现场量）`),
+    P(`外面新做一层：做到离墙 ${cm(m.headBand)}，底离地 ${m.under.toFixed(2)}`, `New layer outside: out to ${cm(m.headBand)} from wall, underside ${m.under.toFixed(2)}`),
+    P(`射灯 ${ids.join('、')} 装在新做的那层底面，离墙 ${cm(m.spots[0].u)}`, `Spotlights ${ids.join(', ')} in the underside of the new layer, ${cm(m.spots[0].u)} from wall`),
+    P('窗墙那一条按一层 150 做（有没有旧边吊待确认）', 'Window wall side: one 150 layer (to confirm if there is an existing box-up)'),
+  ] : [
+    P(`一层 150：做到离墙 ${cm(m.headBand)}，底离地 ${m.under.toFixed(2)}`, `One 150 layer: out to ${cm(m.headBand)} from wall, underside ${m.under.toFixed(2)}`),
+    P(`射灯离墙 ${cm(m.spots[0].u)}`, `Spotlights ${cm(m.spots[0].u)} from wall`),
+  ];
+  let ny = iy + 26 + (272 - SECTION_BOTTOM * 100) * 4.2 + 34 + (bi ? 12 : 0);
+  for (const t of notes) {
+    const [zh, en] = pair(t);
+    s += text(ix + 8, ny, `· ${zh}`, { size: 11.5, fill: C.sub, raw: true });
+    if (en) { ny += 15; s += text(ix + 17, ny, en, { size: 11, fill: EN_FILL, raw: true }); }
+    ny += 20;
+  }
+  return wrap(w, h + head.dy, head.s + shift(s, head.dy), '主卧天花布置');
 }
 
 /* ------------------------------------------------------------------ */
@@ -405,8 +501,10 @@ export function floorPlanSVG(data) {
   const X = (x) => ox + (x + 0.3) * S, Y = (y) => oy + (y + 2.1) * S;
   const w = X(9.1) + 80, h = Y(10.8) + 50;
   const fills = { floor_wood: C.wood, floor_marble: C.marble, floor_tile: C.tile, floor_tile_dark: C.tile, floor_balcony: C.balc };
-  let s = text(28, 36, `${data.meta.title} 全屋平面`, { size: 19, weight: 700 });
-  s += text(28, 58, '内表面尺寸，单位 m。原点（红点）= 客厅沙发墙内表面 × 阳台推拉门线。', { size: 12, fill: C.sub });
+  const head = sheetHead(w, P(`${data.meta.title} 全屋平面`, `${data.meta.title} floor plan`), [
+    P('内表面尺寸，单位 m。原点（红点）= 客厅沙发墙内表面 × 阳台推拉门线。', 'Inside-face dimensions, in m. Red dot = origin (inside face of living room sofa wall × balcony sliding door line).'),
+  ]);
+  let s = '';
   for (const f of data.floors) {
     const p = f.poly || [[f.rect[0], f.rect[1]], [f.rect[2], f.rect[1]], [f.rect[2], f.rect[3]], [f.rect[0], f.rect[3]]];
     s += `<polygon points="${pts(p, X, Y)}" fill="${fills[f.mat] || '#eee'}"/>`;
@@ -428,7 +526,11 @@ export function floorPlanSVG(data) {
     });
     if (!rug && !underLabel && ww * hh > 2600 && it.type !== 'chair') {
       const vertical = hh > ww * 1.4;
-      s += text(x + ww / 2, y + hh / 2 + 4, it.name, { size: 10, fill: '#5a4a35', anchor: 'middle', rotate: vertical ? -90 : 0 });
+      // 中英对照：名字下面跟一行英文（自己加的家具查不到英文，就只出中文）
+      // 英文比家具还长就不写英文，免得压到旁边
+      let en = isBi() ? lookup(it.name) : null;
+      if (en && en.length * 4.6 > Math.max(ww, hh) + 4) en = null;
+      s += text(x + ww / 2, y + hh / 2 + (en ? -2 : 4), en ? { zh: it.name, en } : it.name, { size: 10, fill: '#5a4a35', anchor: 'middle', rotate: vertical ? -90 : 0, raw: true });
     }
   }
   // 墙
@@ -463,16 +565,20 @@ export function floorPlanSVG(data) {
   s += `<polyline points="${pts(data.balcony.rail, X, Y)}" fill="none" stroke="#3c4047" stroke-width="3"/>`;
   const ob = data.ceiling.oldBox;
   s += `<rect x="${X(ob.x[0])}" y="${Y(ob.y[0])}" width="${Math.max(3, (ob.x[1] - ob.x[0]) * S)}" height="${(ob.y[1] - ob.y[0]) * S}" fill="rgba(243,156,18,0.55)"/>`;
-  s += text(X(0.16), Y(8.4), '旧边吊 0.10 × 0.30 沿沙发墙通长', { size: 10.5, fill: '#b9770e', rotate: 90 });
+  // 中英对照：这行字放进图例，不竖着写在图里（两行竖字会压住入户柜和门）
+  const obSize = `${ob.x[1].toFixed(2)} × ${(ob.z[1] - ob.z[0]).toFixed(2)}`;
+  if (!isBi()) s += text(X(0.16), Y(8.4), '旧边吊 0.10 × 0.30 沿沙发墙通长', { size: 10.5, fill: '#b9770e', rotate: 90 });
   // 房间名
   for (const r of data.rooms) {
     const cx = X((r.x[0] + r.x[1]) / 2), cy = Y((r.y[0] + r.y[1]) / 2);
-    s += text(cx, cy - 2, r.name, { size: 13, weight: 700, anchor: 'middle' });
-    if (r.size) s += text(cx, cy + 14, r.size, { size: 10.5, fill: C.sub, anchor: 'middle' });
+    // 中英对照：英文名另起一行，房间小也放得下
+    const en = isBi() ? lookup(r.name) : null;
+    s += text(cx, cy - (en ? 14 : 2), en ? { zh: r.name, en } : r.name, { size: 13, weight: 700, anchor: 'middle' });
+    if (r.size) s += text(cx, cy + (en ? 17 : 14), r.size, { size: 10.5, fill: C.sub, anchor: 'middle' });
   }
   // 外围尺寸
   const Lc = data.ceiling.living;
-  s += dimV(X(-0.2) - 26, Y(0), Y(ob.y[1]), `沙发墙 ${ob.y[1].toFixed(2)}`, { left: true });
+  s += dimV(X(-0.2) - 26, Y(0), Y(ob.y[1]), P(`沙发墙 ${ob.y[1].toFixed(2)}`, 'Sofa wall'), { left: true });
   s += dimH(X(0), X(Lc.x[1]), Y(-2.0) - 4, `${Lc.x[1].toFixed(3)}`);
   const m = data.ceiling.master;
   s += dimH(X(m.headWallX - m.size.u), X(m.headWallX), Y(-1.74) - 12, `${m.size.u.toFixed(2)}`);
@@ -480,11 +586,13 @@ export function floorPlanSVG(data) {
   const b2 = data.rooms.find((r) => r.id === 'bedroom2');
   if (b2) s += dimH(X(b2.x[0]), X(b2.x[1]), Y(-1.74) - 12, `${(b2.x[1] - b2.x[0]).toFixed(2)}`);
   s += `<circle cx="${X(0)}" cy="${Y(0)}" r="5" fill="#d93025"/>`;
-  s += text(X(0) - 10, Y(0) + 4, '原点', { size: 11, fill: '#d93025', anchor: 'end', weight: 700 });
+  s += text(X(0) - 10, Y(0) + (isBi() ? -2 : 4), P('原点', 'Origin'), { size: 11, fill: '#d93025', anchor: 'end', weight: 700 });
   s += text(X(4.2), Y(9.1), 'x →（沙发墙 → 卧室）', { size: 11.5, fill: C.sub });
   s += text(X(4.2), Y(9.45), 'y ↓（阳台 → 入户门）', { size: 11.5, fill: C.sub });
-  s += legend(X(4.2), Y(9.75), [[C.wood, '木地板'], [C.tile, '瓷砖'], ['#cfe3ee', '窗 / 推拉门']]);
-  return wrap(w, h, s, '全屋平面');
+  const keys = [[C.wood, '木地板'], [C.tile, '瓷砖'], ['#cfe3ee', '窗 / 推拉门']];
+  if (isBi()) keys.push(['rgba(243,156,18,0.55)', L('旧边吊（沿沙发墙）', `Existing box-up ${obSize}`)]);
+  s += legend(X(4.2), Y(9.75), keys);
+  return wrap(w, h + head.dy, head.s + shift(s, head.dy), '全屋平面');
 }
 
 /* ------------------------------------------------------------------ */
@@ -518,57 +626,84 @@ export function scheduleSVG(data, key) {
   const ch = data.lights.channel || { name: '铝槽' };
   const allow = data.lights.orderAllowance ?? 0.1;
   const profile = { std: ch.name, uplight: '上照铝槽（凸出 3.5 cm）', wash: '45° 斜角铝槽（建议）' };
+  // 表格里地方窄：中英对照时英文写短的
+  const cell = { std: L(ch.name, 'profile, no flange'), uplight: L(profile.uplight, 'uplight profile'), wash: L(profile.wash, '45° profile') };
   const f = (n) => n.toFixed(2);
-  const cols = [{ w: 250 }, { w: 120, align: 'right' }, { w: 130, align: 'right' }, { w: 130, align: 'right' }, { w: 270 }];
+  const bi = isBi();
+  const cols = bi ? [{ w: 330 }, { w: 170, align: 'right' }, { w: 240, align: 'right' }, { w: 180, align: 'right' }, { w: 370 }]
+    : [{ w: 250 }, { w: 120, align: 'right' }, { w: 130, align: 'right' }, { w: 130, align: 'right' }, { w: 270 }];
   const rows = [{ kind: 'head', cells: ['位置', '灯带 (m)', '铝槽直段 (m)', '圆弧处 (m)', '用哪种铝槽'] }];
   const group = (title, list) => {
     rows.push({ kind: 'group', cells: [title, '', '', '', ''] });
-    for (const sg of list) rows.push({ cells: [sg.name, f(sg.length), sg.kind === 'straight' ? f(sg.length) : '', sg.kind === 'arc' ? f(sg.length) : '', profile[sg.profile]] });
+    for (const sg of list) rows.push({ cells: [sg.name, f(sg.length), sg.kind === 'straight' ? f(sg.length) : '', sg.kind === 'arc' ? f(sg.length) : '', cell[sg.profile]] });
     rows.push({ kind: 'sum', cells: ['小计', f(sch.sum(list)), f(sch.straight(list)), sch.arcCount(list) ? f(sch.arcs(list)) : '', ''] });
   };
-  group(`客厅 · 做法 ${key}（${opt.name}）`, sch.living);
+  group(L(`客厅 · 做法 ${key}（${opt.name}）`, `Living Room · Option ${key}`), sch.living);
   group('主卧 · L 形边吊', sch.master);
   group('入户', sch.cabinet);
   rows.push({ kind: 'total', cells: ['全屋合计（净长）', f(sch.total), f(sch.straight(sch.all)), f(sch.arcs(sch.all)), ''] });
 
-  const w = 980;
-  let s = text(28, 36, `灯带和铝槽清单 · 客厅做法 ${key}`, { size: 19, weight: 700 });
-  s += text(28, 58, '长度都按灯带中心线量，是净长，不含损耗。单位 m。各段取到厘米，小计按原数相加，可能差 1 cm。', { size: 12, fill: C.sub });
+  const w = bi ? 1346 : 980;
+  const head = sheetHead(w, P(`灯带和铝槽清单 · 客厅做法 ${key}`, `LED strip and aluminium profile list · Living room Option ${key}`), [
+    P('长度都按灯带中心线量，是净长，不含损耗。单位 m。各段取到厘米，小计按原数相加，可能差 1 cm。', 'Lengths are along the LED strip centre line: net, no wastage. Units: m.', '长度按灯带中心线量，是净长，不含损耗。单位 m。'),
+  ]);
   const t = table(28, 80, cols, rows);
-  s += t.svg;
+  let s = t.svg;
   let y = 80 + t.height + 34;
 
   // 订货参考
   const up = (n, step) => Math.ceil((n * (1 + allow)) / step - 1e-9) * step;
-  s += text(28, y, `订货参考（加 ${Math.round(allow * 100)}% 损耗）`, { size: 14, weight: 700 }); y += 24;
-  const order = [`灯带：净长 ${f(sch.total)} m → 约 ${up(sch.total, 0.5).toFixed(1)} m`];
+  s += text(28, y, L(`订货参考（加 ${Math.round(allow * 100)}% 损耗）`, `To order (with ${Math.round(allow * 100)}% wastage)`), { size: 14, weight: 700 }); y += 24;
+  const order = [P(`灯带：净长 ${f(sch.total)} m → 约 ${up(sch.total, 0.5).toFixed(1)} m`, `LED strip: net ${f(sch.total)} m → order about ${up(sch.total, 0.5).toFixed(1)} m`)];
   for (const p of ['std', 'uplight', 'wash']) {
     const st = sch.straight(sch.all, p), ar = sch.arcs(sch.all, p);
     if (!st && !ar) continue;
     let line = `${profile[p]}：直段净长 ${f(st)} m → 约 ${up(st, 1)} m`;
-    if (ar) line += `；圆弧 ${sch.arcCount(sch.all, p)} 处共 ${f(ar)} m，要用短段拼的话再加 ${Math.ceil(ar * (1 + allow))} m`;
-    order.push(line);
+    let en = `${E(profile[p])}: straight net ${f(st)} m → order about ${up(st, 1)} m`;
+    if (ar) {
+      line += `；圆弧 ${sch.arcCount(sch.all, p)} 处共 ${f(ar)} m，要用短段拼的话再加 ${Math.ceil(ar * (1 + allow))} m`;
+      en += `. ${sch.arcCount(sch.all, p)} curves, ${f(ar)} m in total: add ${Math.ceil(ar * (1 + allow))} m if using short pieces there`;
+    }
+    order.push(P(line, en));
   }
-  for (const line of order) { s += text(40, y, `· ${line}`, { size: 12.5 }); y += 21; }
+  for (const line of order) {
+    const [zh, en] = pair(line);
+    s += text(40, y, `· ${zh}`, { size: 12.5, raw: true }); y += 21;
+    if (en) { s += text(53, y - 3, en, { size: 12, fill: EN_FILL, raw: true }); y += 20; }
+  }
   y += 14;
 
   // 说明
   s += text(28, y, '说明', { size: 14, weight: 700 }); y += 24;
+  const len = (data.ceiling.living.y[1] - data.ceiling.living.y[0]).toFixed(2);
   const notes = [
-    ch.name ? `${ch.name}（${ch.status || '拟用'}）：内宽约 ${ch.innerWidth} mm，灯带宽度不能超过 ${ch.maxStripWidth} mm。${ch.note || ''}` : '',
-    '圆弧转角：灯带平放时一般不能侧着弯，转角处要用可侧弯的灯带，或者分成几段直的用线接起来（跟灯带卖家确认）。',
-    opt.kind === 'e1' ? '做法 E1：沙发墙和两个转角用的是从侧面凸出 3.5 cm 的上照铝槽，不是灯槽里平放的那种。' : '',
-    opt.kind === 'wash' ? '做法 C：洗墙灯带藏在旧边吊底下，朝墙往下照，建议用 45° 斜角铝槽。' : '',
-    `客厅段长度现在按 ${(data.ceiling.living.y[1] - data.ceiling.living.y[0]).toFixed(2)} m 算，还没现场确认。实际每长 10 cm，沙发墙这一条的灯带和铝槽各多 10 cm。`,
-    `入户柜的 ${f(data.lights.entryCabinet.length)} m 是建模说明里写的数，柜子尺寸定了以后按实际改。`,
-    '主卧灯带建模说明里写的是约 5.59 m，这里按灯带中心线算出来略长，订货按长的来。',
+    ch.name ? P(`${ch.name}（${ch.status || '拟用'}）：内宽约 ${ch.innerWidth} mm，灯带宽度不能超过 ${ch.maxStripWidth} mm。${ch.note || ''}`,
+      `${E(ch.name)} (${E(ch.status || '拟用')}): inside width about ${ch.innerWidth} mm; LED strip not wider than ${ch.maxStripWidth} mm. Stick it flat on the cove floor.`,
+      `${ch.name}（${ch.status || '拟用'}）：内宽约 ${ch.innerWidth} mm，灯带宽度不超过 ${ch.maxStripWidth} mm。平放粘在槽底。`) : '',
+    P('圆弧转角：灯带平放时一般不能侧着弯，转角处要用可侧弯的灯带，或者分成几段直的用线接起来（跟灯带卖家确认）。',
+      'Curved corners: a flat LED strip cannot bend sideways. Use a side-bending strip, or short straight pieces joined by wire. Check with the supplier.',
+      '圆弧转角：灯带平放不能侧弯，用可侧弯的款，或分成几段直的用线接（跟卖家确认）。'),
+    opt.kind === 'e1' ? P('做法 E1：沙发墙和两个转角用的是从侧面凸出 3.5 cm 的上照铝槽，不是灯槽里平放的那种。',
+      'Option E1: the sofa wall and the two corners use the uplight profile that sticks out 3.5 cm from the side, not the flat one.') : '',
+    opt.kind === 'wash' ? P('做法 C：洗墙灯带藏在旧边吊底下，朝墙往下照，建议用 45° 斜角铝槽。',
+      'Option C: wall-wash LED strip hidden under the existing box-up, shining down the wall. A 45° corner profile is suggested.') : '',
+    P(`客厅段长度现在按 ${len} m 算，还没现场确认。实际每长 10 cm，沙发墙这一条的灯带和铝槽各多 10 cm。`,
+      `Living room length is taken as ${len} m, not confirmed on site. Every 10 cm longer adds 10 cm of strip and profile at the sofa wall.`,
+      `客厅段长度按 ${len} m 算，未现场确认。每长 10 cm，沙发墙的灯带和铝槽各多 10 cm。`),
+    P(`入户柜的 ${f(data.lights.entryCabinet.length)} m 是建模说明里写的数，柜子尺寸定了以后按实际改。`,
+      `Foyer cabinet: ${f(data.lights.entryCabinet.length)} m is from the design notes. Update when the cabinet size is confirmed.`,
+      `入户柜的 ${f(data.lights.entryCabinet.length)} m 是说明里的数，柜子定了再改。`),
+    P('主卧灯带建模说明里写的是约 5.59 m，这里按灯带中心线算出来略长，订货按长的来。',
+      'Master Bedroom: design notes say about 5.59 m; the centre-line length here is slightly longer. Order by the longer figure.',
+      '主卧灯带说明里写约 5.59 m，这里算出来略长，订货按长的来。'),
   ].filter(Boolean);
   for (const n of notes) {
-    const lines = breakText(n, 68);
-    lines.forEach((row, i) => { s += text(i === 0 ? 40 : 53, y, (i === 0 ? '· ' : '') + row, { size: 12, fill: C.sub }); y += 19; });
+    const [zh, en] = pair(n);
+    breakText(zh, bi ? 96 : 68).forEach((row, i) => { s += text(i === 0 ? 40 : 53, y, (i === 0 ? '· ' : '') + row, { size: 12, fill: C.sub, raw: true }); y += 19; });
+    if (en) for (const row of breakEn(en, 96)) { s += text(53, y, row, { size: 12, fill: EN_FILL, raw: true }); y += 19; }
     y += 5;
   }
-  return wrap(w, y + 20, s, '灯带和铝槽清单');
+  return wrap(w, y + 20 + head.dy, head.s + shift(s, head.dy), '灯带和铝槽清单');
 }
 
 /* ------------------------------------------------------------------ */
@@ -626,10 +761,13 @@ function callout(x0, y0, x1, y1, n) {
   return `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="${C.ink}" stroke-width="1" fill="none"/><circle cx="${x1.toFixed(1)}" cy="${y1.toFixed(1)}" r="2.6" fill="${C.ink}"/>` + balloon(x0, y0, n);
 }
 
+/** 一段话，自动折行。中英对照时中文下面跟一段英文（P() 给的，或者词表里查到的） */
 function para(x, y, str, width, o = {}) {
   const lh = o.lh || Math.round((o.size || 12) * 1.6);
+  const [zh, en] = pair(str);
   let s = '';
-  breakText(str, width).forEach((row, i) => { s += text(x + (i ? (o.indent || 0) : 0), y, row, o); y += lh; });
+  breakText(zh, width).forEach((row, i) => { s += text(x + (i ? (o.indent || 0) : 0), y, row, { ...o, raw: true }); y += lh; });
+  if (en) for (const row of breakEn(en, width)) { s += text(x + (o.indent || 0), y, row, { ...o, raw: true, fill: EN_FILL, weight: 400 }); y += lh; }
   return { s, y };
 }
 
@@ -656,7 +794,7 @@ function levelRuler(F, xr, levels, fromX) {
     const y = F.Y(z);
     s += `<path d="M${fromX(z)} ${y}H${xr - 5}" stroke="${D.guide}" stroke-width="0.9" stroke-dasharray="4 3"/>`;
     s += `<path d="M${xr - 5} ${y}H${xr + 5}" stroke="${C.dim}" stroke-width="1"/>`;
-    s += text(xr + 9, y + 4, name ? `${mm(z)}  ${name}` : mm(z), { size: 12, fill: C.dim });
+    s += text(xr + 9, y + 4, name && typeof name === 'object' ? { zh: `${mm(z)}  ${name.zh}`, en: name.en } : name ? `${mm(z)}  ${name}` : mm(z), { size: 12, fill: C.dim });
     if (i) s += text(xr - 8, (F.Y(levels[i - 1][0]) + y) / 2 + 4, mm(Math.abs(levels[i - 1][0] - z)), { size: 11, fill: C.dim, anchor: 'end' });
   });
   return s;
@@ -718,26 +856,44 @@ export function detailSectionSVG(data, key, noSpots = false) {
   const withSpot = !noSpots && opt.spotZ != null;
   const info = livingSpotInfo(data, key);
   const hr = hatchRect(data, key);
-  const w = 1120;
+  const bi = isBi();
+  const w = bi ? 1210 : 1120;
   const F = frameOf(12, 28, 104, 10, H + 0.10);
   const { X, Y } = F;
   const zBot = zl - 0.17;
   const cut = G.spot.cutout;
+  const head = sheetHead(w, P(`做法 ${key} 施工详图 ① 沙发墙直段剖面`, `Option ${key} construction detail ① Section at the straight run of the sofa wall`), [
+    P(`${opt.name}。站在客厅面向阳台看，左边是沙发墙。尺寸单位 mm，标高是离完成地面的高度。`,
+      `${E(opt.name)}. Looking towards the balcony; sofa wall on the left. Units: mm. Levels = height above finished floor (FFL).`,
+      `${opt.name}。面向阳台看，左边是沙发墙。单位 mm，标高 = 离完成地面的高度。`),
+    P(`适用范围：沙发墙中间的直段。两头离端墙 ${mm(G.cy)} 以内是转角，见「${key} 转角详图」。`,
+      `For the straight run only. Within ${mm(G.cy)} of each end wall is the corner: see "${key} corner detail".`,
+      `适用：沙发墙中间的直段。两头 ${mm(G.cy)} 以内是转角，见「${key} 转角详图」。`),
+  ], { ty: 38, ts: 20, sy: 62, ss: 12.5 });
   let s = '';
-  s += text(28, 38, `做法 ${key} 施工详图 ① 沙发墙直段剖面`, { size: 20, weight: 700 });
-  s += text(28, 62, `${opt.name}。站在客厅面向阳台看，左边是沙发墙。尺寸单位 mm，标高是离完成地面的高度。`, { size: 12.5, fill: C.sub });
-  s += text(28, 82, `适用范围：沙发墙中间的直段。两头离端墙 ${mm(G.cy)} 以内是转角，见「${key} 转角详图」。`, { size: 12.5, fill: C.sub });
 
   s += stepSection(F, G, { back: xBack, lipIn: xLipIn, lipOut: wS, led: xLed }, { zBot, spot: withSpot, xMax: 0.375 });
-  s += text(X(0.205), Y(H + 0.05) + 4.5, '原天花（楼板）', { size: 12.5, fill: '#fff' });
+  // 中英对照时这行字长，挪到标号 ① 的左边，不然会写出楼板
+  s += bi ? text(X(0.163), Y(H + 0.05) + 4.5, '原天花（楼板）', { size: 12.5, fill: '#fff', anchor: 'end' })
+    : text(X(0.205), Y(H + 0.05) + 4.5, '原天花（楼板）', { size: 12.5, fill: '#fff' });
   s += text(X(-0.05) + 4, Y(zl - 0.09), '沙发墙', { size: 12.5, fill: '#fff', anchor: 'middle', rotate: -90 });
-  s += text(X(xOld / 2), Y(old.z[0] + 0.115), '旧边吊', { size: 12.5, anchor: 'middle', weight: 700 });
-  s += text(X(xOld / 2), Y(old.z[0] + 0.115) + 17, '保留', { size: 12, anchor: 'middle' });
-  s += text(X(xOld / 2), Y(old.z[0] + 0.115) + 34, `${mm(xOld)} × ${mm(old.z[1] - old.z[0])}`, { size: 11, anchor: 'middle', fill: '#3c4047' });
+  const oy0 = Y(old.z[0] + 0.115);
+  if (bi) {
+    s += text(X(xOld / 2), oy0, '旧边吊', { size: 12.5, anchor: 'middle', weight: 700, raw: true });
+    s += text(X(xOld / 2), oy0 + 16, 'Existing', { size: 11.5, anchor: 'middle', weight: 700 });
+    s += text(X(xOld / 2), oy0 + 30, 'box-up', { size: 11.5, anchor: 'middle', weight: 700 });
+    s += text(X(xOld / 2), oy0 + 50, L('保留', 'Keep'), { size: 12, anchor: 'middle' });
+    s += text(X(xOld / 2), oy0 + 68, `${mm(xOld)} × ${mm(old.z[1] - old.z[0])}`, { size: 11, anchor: 'middle', fill: '#3c4047' });
+  } else {
+    s += text(X(xOld / 2), oy0, '旧边吊', { size: 12.5, anchor: 'middle', weight: 700 });
+    s += text(X(xOld / 2), oy0 + 17, '保留', { size: 12, anchor: 'middle' });
+    s += text(X(xOld / 2), oy0 + 34, `${mm(xOld)} × ${mm(old.z[1] - old.z[0])}`, { size: 11, anchor: 'middle', fill: '#3c4047' });
+  }
 
   // 标高尺
   const xr = X(0.405);
-  s += levelRuler(F, xr, [[H, '原天花'], [zLip, '挡边顶'], [zFloor, '灯槽底面'], [u, '台阶线'], [zl, '下半截底 = 旧边吊底']], (z) => (z >= H ? X(xBack) : X(wS)) + 4);
+  s += levelRuler(F, xr, [[H, L('原天花', 'Original ceiling')], [zLip, L('挡边顶', 'Lip top')], [zFloor, L('灯槽底面', 'Cove floor')], [u, L('台阶线', 'Step line')],
+    [zl, P('下半截底 = 旧边吊底', 'Lower half underside = existing underside')]], (z) => (z >= H ? X(xBack) : X(wS)) + 4);
 
   // 标号
   const bx = X(0.29);
@@ -751,90 +907,151 @@ export function detailSectionSVG(data, key, noSpots = false) {
   if (withSpot) s += callout(bx, Y(zl - 0.05), X(G.fromWall + G.spot.trimOuter / 2 - 0.006), Y(zl - 0.002), 8);
 
   // 灯槽净宽
-  s += dimH(X(xBack), X(xLipIn), Y(H - 0.02), `净宽 ${mm(xLipIn - xBack)}`, { below: true });
+  s += dimH(X(xBack), X(xLipIn), Y(H - 0.02), `${L('净宽', 'Clear')} ${mm(xLipIn - xBack)}`, isBi() ? { after: true } : { below: true });
   // 新旧接缝
   s += `<circle cx="${X(xOld)}" cy="${Y(zl)}" r="8" fill="none" stroke="${C.dim}" stroke-width="2"/>`;
-  s += text(X(xOld) - 12, Y(zl) + 22, '新旧接缝', { size: 12, fill: C.dim, anchor: 'end', weight: 700 });
-  s += text(X(xOld) - 12, Y(zl) + 38, '贴带防裂', { size: 11.5, fill: C.dim, anchor: 'end' });
+  if (bi) {
+    // 左边是墙，地方窄：中文一行、英文两行
+    s += text(X(xOld) - 12, Y(zl) + 22, '新旧接缝 贴带', { size: 12, fill: C.dim, anchor: 'end', weight: 700, raw: true });
+    s += text(X(xOld) - 12, Y(zl) + 37, 'Old/new joint:', { size: 11, fill: C.dim, anchor: 'end' });
+    s += text(X(xOld) - 12, Y(zl) + 50, 'tape it', { size: 11, fill: C.dim, anchor: 'end' });
+  } else {
+    s += text(X(xOld) - 12, Y(zl) + 22, '新旧接缝', { size: 12, fill: C.dim, anchor: 'end', weight: 700 });
+    s += text(X(xOld) - 12, Y(zl) + 38, '贴带防裂', { size: 11.5, fill: C.dim, anchor: 'end' });
+  }
   // 宽度
   const yb = Y(zl) + 84;
-  s += dimH(X(0), X(xOld), yb, `旧 ${mm(xOld)}`);
-  s += dimH(X(xOld), X(wS), yb, `新加宽 ${mm(wS - xOld)}`);
-  s += dimH(X(0), X(wS), yb + 32, `总宽 ${mm(wS)}`);
-  if (withSpot) s += dimH(X(0), X(G.fromWall), yb + 64, `射灯中心离墙 ${mm(G.fromWall)}`);
+  s += dimH(X(0), X(xOld), yb, `${L('旧', 'Old')} ${mm(xOld)}`);
+  s += dimH(X(xOld), X(wS), yb, `${L('新加宽', 'New')} ${mm(wS - xOld)}`);
+  s += dimH(X(0), X(wS), yb + 32, `${L('总宽', 'Overall width')} ${mm(wS)}`);
+  if (withSpot) s += dimH(X(0), X(G.fromWall), yb + 64, `${L('射灯中心离墙', 'Spotlight centre from wall')} ${mm(G.fromWall)}`, { start: bi });
   s += `<path d="M${X(0)} ${Y(zl) + 6}V${yb + (withSpot ? 70 : 38)}M${X(wS)} ${Y(zl) + 6}V${yb + 38}" stroke="${C.dim}" stroke-width="0.6" stroke-dasharray="2 3"/>`;
 
   // 右栏：各部分怎么做
-  const cx0 = 800;
+  const cx0 = bi ? 876 : 800;
   s += text(cx0, 122, '各部分怎么做', { size: 14.5, weight: 700 });
+  const oldSize = `${mm(xOld)} × ${mm(old.z[1] - old.z[0])}`;
   const partsList = [
-    '原天花（楼板）：不动。',
-    `旧边吊 ${mm(xOld)} × ${mm(old.z[1] - old.z[0])}：保留，不拆、不开孔。里面是梁还是空盒子，开工前先确认。`,
-    `下半截底板：从旧边吊侧面往外接 ${mm(wS - xOld)}，底面跟旧边吊底齐平（离地 ${mm(zl)}）。`,
-    `外侧立板：一块板从 ${mm(zl)} 立到 ${mm(zLip)}，高 ${mm(zLip - zl)}，外表面离墙 ${mm(wS)}。最上面 ${mm(zLip - u)} 就是灯槽的挡边。`,
-    `灯槽底板：盖在下半截上面，下表面在台阶线（离地 ${mm(u)}，跟两端边吊的底一样高）。上表面放灯带，离地 ${mm(zFloor)}、离原天花 ${mm(H - zFloor)}，挡边比它高 ${mm(zLip - zFloor)}。`,
-    `灯槽背板：旧边吊上半截的侧面包一层板，完成面离墙 ${mm(xBack)}，从槽底一直到原天花。`,
-    `灯带 + 铝槽：平放在槽底、靠背板一侧，中心离背板 ${mm(xLed - xBack)}（离墙 ${mm(xLed)}），发光面朝上。`,
+    P('原天花（楼板）：不动。', 'Original ceiling (slab): do not touch.'),
+    P(`旧边吊 ${oldSize}：保留，不拆、不开孔。里面是梁还是空盒子，开工前先确认。`,
+      `Existing box-up ${oldSize}: keep. No hacking, no holes.`,
+      `旧边吊 ${oldSize}：保留，不拆、不开孔。`),
+    P(`下半截底板：从旧边吊侧面往外接 ${mm(wS - xOld)}，底面跟旧边吊底齐平（离地 ${mm(zl)}）。`,
+      `Lower half bottom board: extend ${mm(wS - xOld)} outwards, flush with the existing underside (${mm(zl)}).`,
+      `下半截底板：往外接 ${mm(wS - xOld)}，底跟旧边吊底齐平（${mm(zl)}）。`),
+    P(`外侧立板：一块板从 ${mm(zl)} 立到 ${mm(zLip)}，高 ${mm(zLip - zl)}，外表面离墙 ${mm(wS)}。最上面 ${mm(zLip - u)} 就是灯槽的挡边。`,
+      `Outer side board: one board from ${mm(zl)} up to ${mm(zLip)} (${mm(zLip - zl)} high), outer face ${mm(wS)} from wall. Its top ${mm(zLip - u)} is the cove lip.`,
+      `外侧立板：一块板从 ${mm(zl)} 到 ${mm(zLip)}（高 ${mm(zLip - zl)}），外表面离墙 ${mm(wS)}。最上面 ${mm(zLip - u)} 是挡边。`),
+    P(`灯槽底板：盖在下半截上面，下表面在台阶线（离地 ${mm(u)}，跟两端边吊的底一样高）。上表面放灯带，离地 ${mm(zFloor)}、离原天花 ${mm(H - zFloor)}，挡边比它高 ${mm(zLip - zFloor)}。`,
+      `Cove base board: underside at the step line (${mm(u)}), top face at ${mm(zFloor)}.`,
+      `灯槽底板：下表面在台阶线（${mm(u)}），上表面 ${mm(zFloor)}。`),
+    P(`灯槽背板：旧边吊上半截的侧面包一层板，完成面离墙 ${mm(xBack)}，从槽底一直到原天花。`,
+      `Cove back board: finished face ${mm(xBack)} from wall, from cove floor up to the ceiling.`,
+      `灯槽背板：完成面离墙 ${mm(xBack)}，从槽底到原天花。`),
+    P(`灯带 + 铝槽：平放在槽底、靠背板一侧，中心离背板 ${mm(xLed - xBack)}（离墙 ${mm(xLed)}），发光面朝上。`,
+      `LED strip + aluminium profile: flat on the cove floor, centre ${mm(xLed)} from wall, facing up.`,
+      `灯带 + 铝槽：平放在槽底，中心离墙 ${mm(xLed)}，朝上。`),
   ];
-  if (withSpot) partsList.push(`射灯：开孔 Ø${mm(cut)}，中心离墙 ${mm(G.fromWall)}，嵌在下半截底面。共 ${info.count} 个，位置见「客厅天花布置」。`);
-  let L = listing(cx0, 150, partsList, 19.5, { gap: 9 });
-  s += L.s;
-  s += legend(cx0, L.y + 8, [[C.old, '旧的（保留）'], [C.neu, '新做的板'], [C.alu, '铝槽'], [C.led, '灯带'], ...(withSpot ? [[C.spot, '射灯']] : [])]);
+  if (withSpot) partsList.push(P(`射灯：开孔 Ø${mm(cut)}，中心离墙 ${mm(G.fromWall)}，嵌在下半截底面。共 ${info.count} 个，位置见「客厅天花布置」。`,
+    `Spotlights: Ø${mm(cut)} cut-out, centre ${mm(G.fromWall)} from wall, ${info.count} nos. Positions: see living room ceiling layout.`,
+    `射灯：开孔 Ø${mm(cut)}，中心离墙 ${mm(G.fromWall)}，共 ${info.count} 个，位置见「客厅天花布置」。`));
+  let Lst = listing(cx0, 150, partsList, bi ? 22.5 : 19.5, { gap: bi ? 7 : 9 });
+  s += Lst.s;
+  s += legend(cx0, Lst.y + 8, [[C.old, '旧的（保留）'], [C.neu, '新做的板'], [C.alu, '铝槽'], [C.led, '灯带'], ...(withSpot ? [[C.spot, '射灯']] : [])]);
+  const rightEnd = Lst.y + 8 + (withSpot ? 5 : 4) * 20;
 
   // 第二排：龙骨示意 + 施工顺序
-  let y0 = Y(zBot) + 46;
+  let y0 = Math.max(Y(zBot) + 46, rightEnd + 40);
   s += `<path d="M28 ${y0 - 24}H${w - 28}" stroke="#d9d5cb" stroke-width="1"/>`;
-  s += text(28, y0, withSpot ? '两个射灯之间：龙骨（示意）' : '龙骨（示意）', { size: 14.5, weight: 700 });
-  const F2 = frameOf(7.4, 28, y0 + 16, 8, H + 0.07);
+  s += text(28, y0, withSpot ? P('两个射灯之间：龙骨（示意）', 'Between two spotlights: framing (indicative)') : P('龙骨（示意）', 'Framing (indicative)'), { size: 14.5, weight: 700 });
+  const F2 = frameOf(7.4, 28, y0 + 16 + (bi ? 17 : 0), 8, H + 0.07);
   s += stepSection(F2, G, { back: xBack, lipIn: xLipIn, lipOut: wS, led: xLed }, { zBot: zl - 0.06, zTop: H + 0.07, wall: 0.08, frame: true, xMax: 0.36 });
   const fy = F2.Y(zl - 0.06) + 22;
-  let P = listing(28, fy, [
-    `龙骨横撑固定在旧边吊侧面，间距不超过 400${withSpot ? '，让开每个射灯和检修口' : '，让开检修口'}。`,
-    '旧边吊是梁：膨胀螺丝直接打在梁侧。是空盒子：打在它里面的龙骨上，不要只吃石膏板。',
-    '龙骨用木方还是轻钢、板用 9 还是 12，按施工队习惯；图上板厚按 12 画。',
+  let Pg = listing(28, fy, [
+    P(`龙骨横撑固定在旧边吊侧面，间距不超过 400${withSpot ? '，让开每个射灯和检修口' : '，让开检修口'}。`,
+      `Fix framing to the side of the existing box-up, max 400 apart. Keep clear of ${withSpot ? 'spotlights and ' : ''}the access panel.`,
+      `龙骨固定在旧边吊侧面，间距 ≤ 400，让开${withSpot ? '射灯和' : ''}检修口。`),
+    P('旧边吊是梁：膨胀螺丝直接打在梁侧。是空盒子：打在它里面的龙骨上，不要只吃石膏板。',
+      'Beam: anchor bolts into the side of the beam. Hollow box: fix into its framing, not into plasterboard only.',
+      '是梁：膨胀螺丝打在梁侧。是空盒子：打在里面的龙骨上。'),
+    P('龙骨用木方还是轻钢、板用 9 还是 12，按施工队习惯；图上板厚按 12 画。',
+      'Timber or metal framing, 9 or 12 mm board: your usual practice. Drawn with 12 mm.',
+      '木方或轻钢、9 或 12 板，按习惯；图上按 12 画。'),
   ], 25, { marks: 'dot', size: 12, fill: C.sub, gap: 5 });
-  s += P.s;
-  const leftEnd = P.y;
+  s += Pg.s;
+  const leftEnd = Pg.y;
 
   const sx = 410;
   s += text(sx, y0, '施工顺序', { size: 14.5, weight: 700 });
   const steps = [
-    `先确认三件事：原天花实际多高（图上按 ${mm(H)}）、旧边吊实际多宽多高（图上 ${mm(xOld)} × ${mm(old.z[1] - old.z[0])}）、旧边吊里面是梁还是空盒子。`,
-    `弹线，以旧边吊为准：下半截底 = 旧边吊底；台阶线 = 往上 ${mm(u - zl)}；挡边顶 = 再往上 ${mm(zLip - u)}（离原天花 ${mm(H - zLip)}）；外沿 = 离沙发墙 ${mm(wS)}。`,
-    `走线：${withSpot ? '射灯线、' : ''}灯带线先拉好，线头留在${withSpot ? '射灯孔和' : ''}检修口的位置。`,
-    `钉龙骨（见左图），下半截从阳台墙一直做到餐厅端的旧横吊，中间不断、不拐弯。`,
-    `封板：底板 → 外侧立板（一块立到 ${mm(zLip)}）→ 灯槽底板 → 背板。`,
-    `做两个转角和两端的边吊（见「${key} 转角详图」）。`,
-    `开孔：${withSpot ? `射灯孔 Ø${mm(cut)}（以买到的灯具开孔尺寸为准）；` : ''}检修口 ${mm(hr.width)} × ${mm(hr.length)}。`,
-    '接缝贴带、批灰、打磨、刷漆。灯槽里面（槽底、背板、挡边内侧）也要刷白，反光才均匀。',
-    `装铝槽和灯带${withSpot ? '、射灯' : ''}，通电试亮没问题再收口。`,
+    P(`先确认三件事：原天花实际多高（图上按 ${mm(H)}）、旧边吊实际多宽多高（图上 ${oldSize}）、旧边吊里面是梁还是空盒子。`,
+      `Check first: actual ceiling height (drawn ${mm(H)}), existing box-up size (drawn ${oldSize}), beam or hollow inside.`,
+      `先确认：原天花高度（图上 ${mm(H)}）、旧边吊尺寸（图上 ${oldSize}）、里面是梁还是空盒子。`),
+    P(`弹线，以旧边吊为准：下半截底 = 旧边吊底；台阶线 = 往上 ${mm(u - zl)}；挡边顶 = 再往上 ${mm(zLip - u)}（离原天花 ${mm(H - zLip)}）；外沿 = 离沙发墙 ${mm(wS)}。`,
+      `Mark lines from the existing box-up: lower half underside = existing underside; step line ${mm(u - zl)} up; lip top ${mm(zLip - u)} more; outer edge ${mm(wS)} from sofa wall.`,
+      `弹线：下半截底 = 旧边吊底；台阶线往上 ${mm(u - zl)}；挡边顶再往上 ${mm(zLip - u)}；外沿离沙发墙 ${mm(wS)}。`),
+    P(`走线：${withSpot ? '射灯线、' : ''}灯带线先拉好，线头留在${withSpot ? '射灯孔和' : ''}检修口的位置。`,
+      `Run wiring for ${withSpot ? 'spotlights and ' : ''}LED strip first. Leave cable ends at the ${withSpot ? 'spotlight holes and ' : ''}access panel.`,
+      `走线：${withSpot ? '射灯线、' : ''}灯带线先拉好，线头留在${withSpot ? '射灯孔和' : ''}检修口。`),
+    P('钉龙骨（见左图），下半截从阳台墙一直做到餐厅端的旧横吊，中间不断、不拐弯。',
+      'Fix framing (see left). Lower half runs straight from the balcony wall to the dining end: no break, no turn.',
+      '钉龙骨（见左图）：下半截从阳台墙直通到餐厅端，不断、不拐弯。'),
+    P(`封板：底板 → 外侧立板（一块立到 ${mm(zLip)}）→ 灯槽底板 → 背板。`,
+      `Board up: bottom board → outer side board (one piece up to ${mm(zLip)}) → cove base board → back board.`),
+    P(`做两个转角和两端的边吊（见「${key} 转角详图」）。`, `Build the two corners and the end L-boxes (see "${key} corner detail").`),
+    P(`开孔：${withSpot ? `射灯孔 Ø${mm(cut)}（以买到的灯具开孔尺寸为准）；` : ''}检修口 ${mm(hr.width)} × ${mm(hr.length)}。`,
+      `Cut holes: ${withSpot ? `spotlights Ø${mm(cut)} (follow the actual fitting); ` : ''}access panel ${mm(hr.width)} × ${mm(hr.length)}.`,
+      `开孔：${withSpot ? `射灯孔 Ø${mm(cut)}（以灯具为准）；` : ''}检修口 ${mm(hr.width)} × ${mm(hr.length)}。`),
+    P('接缝贴带、批灰、打磨、刷漆。灯槽里面（槽底、背板、挡边内侧）也要刷白，反光才均匀。',
+      'Tape joints, skim coat, sand, paint. Paint the inside of the cove white too.',
+      '贴带、批灰、打磨、刷漆。灯槽里面也要刷白。'),
+    P(`装铝槽和灯带${withSpot ? '、射灯' : ''}，通电试亮没问题再收口。`,
+      `Install profile, LED strip${withSpot ? ' and spotlights' : ''}. Test the lights before closing up.`,
+      `装铝槽、灯带${withSpot ? '、射灯' : ''}，试亮后再收口。`),
   ];
-  L = listing(sx, y0 + 28, steps, 52, { gap: 7 });
-  s += L.s;
+  Lst = listing(sx, y0 + 28, steps, bi ? 58 : 52, { gap: 7 });
+  s += Lst.s;
 
   // 第三排：注意、待现场确认
-  let y1 = Math.max(leftEnd, L.y) + 22;
+  let y1 = Math.max(leftEnd, Lst.y) + 22;
   s += `<path d="M28 ${y1 - 18}H${w - 28}" stroke="#d9d5cb" stroke-width="1"/>`;
   s += text(28, y1 + 4, '注意', { size: 14.5, weight: 700, fill: C.dim });
   const cautions = [];
   if (withSpot) {
-    cautions.push(`射灯孔很挤：孔边离旧边吊侧面只有 ${f1((G.fromWall - cut / 2 - xOld) * 1000)}，离外侧立板内面约 ${mm(wS - BOARD - G.fromWall - cut / 2)}。这两边放不下通长的龙骨，射灯的卡簧要朝沙发墙的长度方向。`);
-    cautions.push(`下半截里面净高约 ${mm(u - zl - BOARD)}、净宽约 ${mm(wS - BOARD - xOld)}：射灯连散热器的总高选 ${mm(Math.floor((u - zl - BOARD - 0.02) * 100) / 100)} 以内的，驱动从射灯孔塞进去。`);
+    const gapOld = f1((G.fromWall - cut / 2 - xOld) * 1000), gapOut = mm(wS - BOARD - G.fromWall - cut / 2);
+    const maxH = mm(Math.floor((u - zl - BOARD - 0.02) * 100) / 100);
+    cautions.push(P(`射灯孔很挤：孔边离旧边吊侧面只有 ${gapOld}，离外侧立板内面约 ${gapOut}。这两边放不下通长的龙骨，射灯的卡簧要朝沙发墙的长度方向。`,
+      `Spotlight hole is tight: ${gapOld} from the existing box-up, about ${gapOut} from the outer board. No framing fits on these two sides; turn the spring clips along the wall.`,
+      `射灯孔很挤：离旧边吊 ${gapOld}，离外侧立板约 ${gapOut}。两边放不下龙骨，卡簧朝沙发墙的长度方向。`));
+    cautions.push(P(`下半截里面净高约 ${mm(u - zl - BOARD)}、净宽约 ${mm(wS - BOARD - xOld)}：射灯连散热器的总高选 ${maxH} 以内的，驱动从射灯孔塞进去。`,
+      `Clear space inside the lower half: about ${mm(u - zl - BOARD)} high, ${mm(wS - BOARD - xOld)} wide. Use spotlights not more than ${maxH} high. Push the driver in through the hole.`,
+      `下半截里面净高约 ${mm(u - zl - BOARD)}、净宽约 ${mm(wS - BOARD - xOld)}：射灯总高 ${maxH} 以内，驱动从射灯孔塞进去。`));
   }
-  cautions.push(`新旧接缝（图上红圈）：底面离墙 ${mm(xOld)} 的地方有一条通长的新旧接缝${withSpot ? '，紧挨着射灯灯圈' : ''}。贴网格带和接缝纸带再批灰；想彻底避开，就用整张新板把旧边吊的底面一起盖住（底会低一个板厚）。`);
-  if (hr.narrowed) cautions.push(`检修口：旧边吊不能开，只能开在新做的 ${mm(wS - xOld)} 里，做成 ${mm(hr.width)} × ${mm(hr.length)}（建模说明里是 ${mm(c.hatch.size[0])} × ${mm(c.hatch.size[1])}，这个做法放不下）。灯带驱动选细长款，要能从这个口放进去。`);
-  cautions.push(`定位尺寸（离墙 ${mm(wS)}、挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平）要保证；板厚和龙骨规格可以按施工队的习惯调。`);
-  L = listing(28, y1 + 30, cautions, 82, { marks: 'dot', gap: 6 });
-  s += L.s;
-  y1 = L.y + 16;
+  cautions.push(P(`新旧接缝（图上红圈）：底面离墙 ${mm(xOld)} 的地方有一条通长的新旧接缝${withSpot ? '，紧挨着射灯灯圈' : ''}。贴网格带和接缝纸带再批灰；想彻底避开，就用整张新板把旧边吊的底面一起盖住（底会低一个板厚）。`,
+    `Old/new joint (red circle): runs full length at ${mm(xOld)} from wall${withSpot ? ', right beside the spotlight trim' : ''}. Mesh tape and joint tape, then skim coat.`,
+    `新旧接缝（红圈）：离墙 ${mm(xOld)}，通长${withSpot ? '，紧挨射灯灯圈' : ''}。贴网格带和接缝纸带再批灰。`));
+  if (hr.narrowed) cautions.push(P(`检修口：旧边吊不能开，只能开在新做的 ${mm(wS - xOld)} 里，做成 ${mm(hr.width)} × ${mm(hr.length)}（建模说明里是 ${mm(c.hatch.size[0])} × ${mm(c.hatch.size[1])}，这个做法放不下）。灯带驱动选细长款，要能从这个口放进去。`,
+    `Access panel: only in the new ${mm(wS - xOld)} part, size ${mm(hr.width)} × ${mm(hr.length)}. Choose a slim LED driver that fits through it.`,
+    `检修口：只能开在新做的 ${mm(wS - xOld)} 里，${mm(hr.width)} × ${mm(hr.length)}。灯带驱动选细长款。`));
+  cautions.push(P(`定位尺寸（离墙 ${mm(wS)}、挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平）要保证；板厚和龙骨规格可以按施工队的习惯调。`,
+    `Must keep: ${mm(wS)} from wall, lip top ${mm(H - zLip)} below ceiling, underside flush with the existing box-up. Board thickness and framing: your usual practice.`,
+    `要保证：离墙 ${mm(wS)}、挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平。板厚和龙骨按习惯。`));
+  Lst = listing(28, y1 + 30, cautions, bi ? 90 : 82, { marks: 'dot', gap: 6 });
+  s += Lst.s;
+  y1 = Lst.y + 16;
   s += text(28, y1 + 4, '待现场确认', { size: 14.5, weight: 700 });
-  L = listing(28, y1 + 30, [
-    `原天花高度：图上按 ${mm(H)}，是假设值。实际不一样时，以「挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平」为准，中间的台阶线跟着调。`,
-    `旧边吊：实测 ${mm(xOld)} × ${mm(old.z[1] - old.z[0])}，里面是什么还不知道。`,
-    `客厅段长度：现在按 ${(G.Lc.y[1] - G.Lc.y[0]).toFixed(2)} m，影响射灯间距和灯带长度，不影响这张剖面。`,
-  ], 82, { marks: 'dot', gap: 6, fill: C.sub });
-  s += L.s;
-  return wrap(w, L.y + 16, s, `做法 ${key} 施工详图：直段剖面`);
+  const lenL = (G.Lc.y[1] - G.Lc.y[0]).toFixed(2);
+  Lst = listing(28, y1 + 30, [
+    P(`原天花高度：图上按 ${mm(H)}，是假设值。实际不一样时，以「挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平」为准，中间的台阶线跟着调。`,
+      `Ceiling height: drawn as ${mm(H)} (assumed). If different, keep "lip top ${mm(H - zLip)} below ceiling, underside flush with existing box-up" and adjust the step line.`,
+      `原天花高度：图上按 ${mm(H)}（假设）。不一样时以「挡边顶离原天花 ${mm(H - zLip)}、底跟旧边吊齐平」为准。`),
+    P(`旧边吊：实测 ${oldSize}，里面是什么还不知道。`, `Existing box-up: measured ${oldSize}. Inside not known yet.`),
+    P(`客厅段长度：现在按 ${lenL} m，影响射灯间距和灯带长度，不影响这张剖面。`,
+      `Living room length: taken as ${lenL} m. Affects spotlight spacing and strip length, not this section.`,
+      `客厅段长度：按 ${lenL} m，影响射灯间距和灯带长度。`),
+  ], bi ? 90 : 82, { marks: 'dot', gap: 6, fill: C.sub });
+  s += Lst.s;
+  return wrap(w, Lst.y + 16 + head.dy, head.s + shift(s, head.dy), `做法 ${key} 施工详图：直段剖面`);
 }
 
 /* ------------------------------ ② 转角 ------------------------------ */
@@ -844,7 +1061,8 @@ export function detailCornerSVG(data, key, noSpots = false) {
   const { opt, c, H, zl, u, zFloor, zLip, xOld, wS, R, wE, cx, cy, old } = G;
   const withSpot = !noSpots && opt.spotZ != null;
   const sched = stripSchedule(data, key);
-  const w = 1120;
+  const bi = isBi();
+  const w = bi ? 1210 : 1120;
   const S = 7, ox = 96, oy = 196, wall = 0.10, xMax = 0.98, yMax = 0.98;
   const X = (x) => ox + (x + wall) * 100 * S, Y = (y) => oy + (y + wall) * 100 * S;
   const O = [cx, cy];
@@ -860,15 +1078,20 @@ export function detailCornerSVG(data, key, noSpots = false) {
   const ledR = R + G.ledOff;
   const chord = 2 * ledR * Math.sin(Math.PI / 12);
 
+  const head = sheetHead(w, P(`做法 ${key} 施工详图 ② 转角`, `Option ${key} construction detail ② Corner`), [
+    P('画的是阳台端的转角，从上往下看，方向跟平面图一致：上边是阳台墙，左边是沙发墙。餐厅端的转角左右一样、上下对称。',
+      'Balcony-end corner in plan view: balcony wall on top, sofa wall on the left. The dining-end corner is the mirror image.',
+      '画的是阳台端的转角，从上往下看：上边是阳台墙，左边是沙发墙。餐厅端的转角上下对称。'),
+    P('尺寸单位 mm，标高是离完成地面的高度。一句话：下半截笔直通到墙，只有它上面的灯槽和挡边拐圆弧。',
+      'Units: mm. Levels = height above finished floor (FFL). In short: the lower half runs straight to the wall; only the cove and lip above it turn the curve.',
+      '单位 mm。一句话：下半截笔直通到墙，只有它上面的灯槽和挡边拐圆弧。'),
+  ], { ty: 38, ts: 20, sy: 62, ss: 12.5 });
   let s = `<defs><pattern id="dt-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="9" stroke="${D.hatch}" stroke-width="1.3"/></pattern></defs>`;
-  s += text(28, 38, `做法 ${key} 施工详图 ② 转角`, { size: 20, weight: 700 });
-  s += text(28, 62, '画的是阳台端的转角，从上往下看，方向跟平面图一致：上边是阳台墙，左边是沙发墙。餐厅端的转角左右一样、上下对称。', { size: 12.5, fill: C.sub });
-  s += text(28, 82, '尺寸单位 mm，标高是离完成地面的高度。一句话：下半截笔直通到墙，只有它上面的灯槽和挡边拐圆弧。', { size: 12.5, fill: C.sub });
 
   // 墙
   s += `<rect x="${X(-wall)}" y="${Y(-wall)}" width="${(xMax + wall) * 100 * S}" height="${wall * 100 * S}" fill="${C.wall}"/>`;
   s += `<rect x="${X(-wall)}" y="${Y(-wall)}" width="${wall * 100 * S}" height="${(yMax + wall) * 100 * S}" fill="${C.wall}"/>`;
-  s += text(X(0.62), Y(-wall / 2) + 4.5, '阳台墙（推拉门上方）', { size: 12.5, fill: '#fff', anchor: 'middle' });
+  s += text(X(bi ? 0.44 : 0.62), Y(-wall / 2) + 4.5, '阳台墙（推拉门上方）', { size: 12.5, fill: '#fff', anchor: 'middle' });
   s += text(X(-wall / 2) + 4.5, Y(0.74), '沙发墙', { size: 12.5, fill: '#fff', anchor: 'middle', rotate: -90 });
   // 原天花（房间里看得到的那一片）
   s += `<rect x="${X(0)}" y="${Y(0)}" width="${xMax * 100 * S}" height="${yMax * 100 * S}" fill="#fbfaf7"/>`;
@@ -911,9 +1134,10 @@ export function detailCornerSVG(data, key, noSpots = false) {
     return `<path d="M${X(cx)} ${Y(cy)}L${X(p[0])} ${Y(p[1])}" stroke="${C.dim}" stroke-width="1"/><circle cx="${X(p[0])}" cy="${Y(p[1])}" r="2.6" fill="${C.dim}"/>` +
       text(X(m[0]) + 7 * Math.sin(ra), Y(m[1]) - 7 * Math.cos(ra), label, { size: 12, fill: C.dim, anchor: 'middle', rotate: rot, weight: 700 });
   };
-  s += rad(8, R + G.ledOff, `R${mm(R + G.ledOff)} 灯带中心`, 0.56);
-  s += rad(45, R, `R${mm(R)} 挡边外沿`, 0.6);
-  s += rad(80, R + c.trough, `R${mm(R + c.trough)} 灯槽背板`, 0.56);
+  // 三条半径在圆心附近挤在一起：中英对照时字写短（全称在下面的做法 ② 里）
+  s += rad(8, R + G.ledOff, bi ? `R${mm(R + G.ledOff)} ${L('灯带', 'LED')}` : `R${mm(R + G.ledOff)} 灯带中心`, bi ? 0.6 : 0.56);
+  s += rad(45, R, bi ? `R${mm(R)} ${L('挡边', 'Lip')}` : `R${mm(R)} 挡边外沿`, 0.6);
+  s += rad(80, R + c.trough, bi ? `R${mm(R + c.trough)} ${L('背板', 'Back')}` : `R${mm(R + c.trough)} 灯槽背板`, bi ? 0.6 : 0.56);
   s += `<path d="M${X(cx) - 9} ${Y(cy)}h18M${X(cx)} ${Y(cy) - 9}v18" stroke="${C.dim}" stroke-width="1.6"/>`;
   s += text(X(cx) + 12, Y(cy) + 18, 'O 圆心', { size: 12.5, fill: C.dim, weight: 700 });
   const dot = (p, name, dxl, dyl) => `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="4.2" fill="${C.ink}"/>` + text(X(p[0]) + dxl, Y(p[1]) + dyl, name, { size: 12.5, weight: 700 });
@@ -922,12 +1146,12 @@ export function detailCornerSVG(data, key, noSpots = false) {
 
   // 平面里的文字
   s += text(X(xOld / 2) + 4.5, Y(0.82), '旧边吊（保留）', { size: 11.5, anchor: 'middle', rotate: -90 });
-  s += text(X(0.70), Y(wE - c.trough / 2 - c.lipThickness / 2) + 4, `灯槽 宽 ${mm(c.trough)}`, { size: 12, fill: C.sub, anchor: 'middle' });
-  s += text(X(0.70), Y((wE - c.trough) / 2) + 4, '阳台端边吊：背板后面封到顶', { size: 12, fill: '#5d5138', anchor: 'middle' });
+  s += text(X(0.70), Y(wE - c.trough / 2 - c.lipThickness / 2) + 4, L(`灯槽 宽 ${mm(c.trough)}`, 'Cove width'), { size: 12, fill: C.sub, anchor: 'middle' });
+  s += text(X(0.70), Y((wE - c.trough) / 2) + (bi ? 16 : 4), P('阳台端边吊：背板后面封到顶', 'Balcony-end L-box: closed up to ceiling behind the back board'), { size: 12, fill: '#5d5138', anchor: 'middle' });
   s += `<path d="M${X(wS)} ${Y(0.055)}H${X(0.275)}" stroke="${C.dim}" stroke-width="1"/>`;
   s += text(X(0.28), Y(0.055) - 3, '下半截外沿（红虚线）', { size: 12, fill: C.dim, weight: 700 });
-  s += text(X(0.28), Y(0.055) + 13, `直的，一直到阳台墙；底 ${mm(zl)}`, { size: 11.5, fill: C.dim });
-  s += text(X(0.60), Y(0.80), `原天花 ${mm(H)}`, { size: 12.5, fill: C.sub, anchor: 'middle' });
+  s += text(X(0.28), Y(0.055) + 13, L(`直的，一直到阳台墙；底 ${mm(zl)}`, 'Straight to balcony wall'), { size: 11.5, fill: C.dim });
+  s += text(X(0.60), Y(0.80), `${L('原天花', 'Original ceiling')} ${mm(H)}`, { size: 12.5, fill: C.sub, anchor: 'middle' });
 
   // 剖切位置
   const cutH = (y, n) => `<path d="M${X(-0.06)} ${Y(y)}H${X(0.60)}" stroke="${C.ink}" stroke-width="1.3" stroke-dasharray="14 4 2 4"/>` +
@@ -944,13 +1168,17 @@ export function detailCornerSVG(data, key, noSpots = false) {
   const yw = Y(-wall), xw = X(-wall);
   s += dimH(X(0), X(xOld), yw - 12, mm(xOld));
   s += dimH(X(xOld), X(wS), yw - 12, mm(wS - xOld));
-  s += dimH(X(0), X(wS), yw - 40, `下半截宽 ${mm(wS)}`);
-  s += dimH(X(0), X(cx), yw - 68, `圆心 O 离沙发墙 ${mm(cx)}`);
+  s += dimH(X(0), X(wS), yw - 40, `${L('下半截宽', 'Lower half width')} ${mm(wS)}`);
+  s += dimH(X(0), X(cx), yw - 68, L(`圆心 O 离沙发墙 ${mm(cx)}`, 'Centre O from sofa wall'));
   s += dimV(xw - 14, Y(0), Y(wE), mm(wE), { left: true });
   s += dimV(xw - 14, Y(wE), Y(cy), mm(cy - wE), { left: true });
   s += dimV(xw - 50, Y(0), Y(cy), mm(cy), { left: true });
-  s += text(xw - 62, Y(cy) + 20, 'O、A 离', { size: 11, fill: C.dim, anchor: 'middle' });
-  s += text(xw - 62, Y(cy) + 34, '阳台墙', { size: 11, fill: C.dim, anchor: 'middle' });
+  s += text(xw - 62, Y(cy) + 20, 'O、A 离', { size: 11, fill: C.dim, anchor: 'middle', raw: true });
+  s += text(xw - 62, Y(cy) + 34, '阳台墙', { size: 11, fill: C.dim, anchor: 'middle', raw: true });
+  if (bi) {
+    s += text(xw - 62, Y(cy) + 49, 'O, A from', { size: 10, fill: C.dim, anchor: 'middle' });
+    s += text(xw - 62, Y(cy) + 61, 'balcony wall', { size: 10, fill: C.dim, anchor: 'middle' });
+  }
   s += dimV(X(0.93), Y(0), Y(wE - c.trough), mm(wE - c.trough));
   s += dimV(X(0.93), Y(wE - c.trough), Y(wE), mm(c.trough));
 
@@ -961,42 +1189,55 @@ export function detailCornerSVG(data, key, noSpots = false) {
   s += `<rect x="${rx}" y="${oy + 54}" width="14" height="12" fill="url(#dt-hatch)" stroke="${C.line}" stroke-width="0.8"/>` + text(rx + 20, oy + 64.5, `斜线：下面是下半截`, { size: 11.5, fill: C.sub });
 
   const ky = oy + 108;
-  s += text(rx, ky, '从下面抬头看：三个高度', { size: 14.5, weight: 700 });
-  const kS = 2.05, kx = rx, kyy = ky + 14;
+  s += text(rx, ky, P('从下面抬头看：三个高度', 'Looking up from below: three levels'), { size: 14.5, weight: 700 });
+  const kS = 2.05, kx = rx, kyy = ky + 14 + (bi ? 16 : 0);
   const KX = (x) => kx + x * 100 * kS, KY = (y) => kyy + y * 100 * kS;
   const kp = (list) => pts(list, KX, KY);
   s += `<rect x="${KX(0)}" y="${KY(0)}" width="${xMax * 100 * kS}" height="${yMax * 100 * kS}" fill="#fbfaf7" stroke="${C.line}" stroke-width="1"/>`;
   s += `<polygon points="${kp([...edge(0, 20).filter((p) => p[1] <= cy + 1e-6), [wS, 0], [xMax, 0]])}" fill="${C.neu}" stroke="${C.line}" stroke-width="1"/>`;
   s += `<rect x="${KX(0)}" y="${KY(0)}" width="${wS * 100 * kS}" height="${yMax * 100 * kS}" fill="${D.lower}" stroke="${C.line}" stroke-width="1"/>`;
-  s += text(KX(wS / 2) + 4.5, KY(0.62), `底 ${mm(zl)}`, { size: 12, weight: 700, anchor: 'middle', rotate: -90 });
-  s += text(KX(0.62), KY(wE / 2) + 4.5, `底 ${mm(u)}`, { size: 12, weight: 700, anchor: 'middle' });
-  s += text(KX(0.62), KY(0.66), `原天花 ${mm(H)}`, { size: 12, fill: C.sub, anchor: 'middle' });
-  let P = para(rx, KY(yMax) + 24, `沙发墙这一条宽 ${mm(wS)}、底 ${mm(zl)} 的下半截笔直通到阳台墙。它上面的挡边和灯槽，从离阳台墙 ${mm(cy)} 的 A 点开始往房间里拐，画四分之一圆，接到阳台端边吊（底 ${mm(u)}）的 B 点。拐出来的那一小块底面跟阳台端边吊是同一个面。`, 16.5, { size: 12, fill: C.sub });
-  s += P.s;
+  s += text(KX(wS / 2) + 4.5, KY(0.62), `${L('底', 'Underside')} ${mm(zl)}`, { size: 12, weight: 700, anchor: 'middle', rotate: -90 });
+  s += text(KX(0.62), KY(wE / 2) + 4.5, `${L('底', 'Underside')} ${mm(u)}`, { size: 12, weight: 700, anchor: 'middle' });
+  s += text(KX(0.62), KY(0.66), P(`原天花 ${mm(H)}`, 'Original ceiling'), { size: 12, fill: C.sub, anchor: 'middle' });
+  let Pg = para(rx, KY(yMax) + 24, P(`沙发墙这一条宽 ${mm(wS)}、底 ${mm(zl)} 的下半截笔直通到阳台墙。它上面的挡边和灯槽，从离阳台墙 ${mm(cy)} 的 A 点开始往房间里拐，画四分之一圆，接到阳台端边吊（底 ${mm(u)}）的 B 点。拐出来的那一小块底面跟阳台端边吊是同一个面。`,
+    `Lower half (${mm(wS)} wide, underside ${mm(zl)}) runs straight to the balcony wall. Lip and cove above it turn at A (${mm(cy)} from balcony wall), a quarter circle to B on the balcony-end L-box (underside ${mm(u)}).`,
+    `下半截（宽 ${mm(wS)}、底 ${mm(zl)}）笔直通到阳台墙。上面的挡边和灯槽从 A 点（离阳台墙 ${mm(cy)}）拐四分之一圆，接到阳台端边吊（底 ${mm(u)}）的 B 点。`), bi ? 24 : 16.5, { size: 12, fill: C.sub });
+  s += Pg.s;
 
   // 第二排：两个剖面
-  const y0 = Math.max(Y(yMax), P.y) + 52;
+  const y0 = Math.max(Y(yMax), Pg.y) + 52;
+  const yt = bi ? 17 : 0;            // 中英对照时小标题多一行英文，下面的图跟着往下
   s += `<path d="M28 ${y0 - 26}H${w - 28}" stroke="#d9d5cb" stroke-width="1"/>`;
-  s += text(28, y0, `3—3  转角中间（离阳台墙 ${mm(ycut)}），面向阳台看`, { size: 14.5, weight: 700 });
-  const F3 = frameOf(9, 28, y0 + 18, 8, H + 0.07);
+  s += text(28, y0, P(`3—3  转角中间（离阳台墙 ${mm(ycut)}），面向阳台看`, `3—3  Middle of the corner (${mm(ycut)} from balcony wall), looking towards the balcony`), { size: 14.5, weight: 700 });
+  const F3 = frameOf(9, 28, y0 + 18 + yt, 8, H + 0.07);
   const hasSpotHere = withSpot && c.spots.y.some((y) => Math.abs(y - ycut) < 0.04);
   s += stepSection(F3, G, cornerAt, { zBot: zl - 0.13, zTop: H + 0.07, wall: 0.08, spot: hasSpotHere, xMax: 0.355 });
-  s += text(F3.X(xOld / 2), F3.Y(old.z[0] + 0.15), '旧边吊', { size: 11.5, anchor: 'middle' });
+  s += text(F3.X(xOld / 2), F3.Y(old.z[0] + 0.15), P('旧边吊', 'Existing box-up'), { size: 11.5, anchor: 'middle' });
   s += levelRuler(F3, F3.X(0.395), [[H, ''], [zLip, ''], [zFloor, ''], [u, ''], [zl, '']], (z) => (z >= H ? F3.X(cornerAt.back) : z >= u ? F3.X(cornerAt.lipOut) : F3.X(wS)) + 4);
   s += dimH(F3.X(wS), F3.X(cornerAt.lipOut), F3.Y(u) + 20, '');
-  s += text(F3.X(cornerAt.lipOut) + 8, F3.Y(u) + 24, `底板挑出 ${mm(cornerAt.lipOut - wS)}`, { size: 11.5, fill: C.dim, weight: 700 });
+  s += text(F3.X(cornerAt.lipOut) + 8, F3.Y(u) + 24, P(`底板挑出 ${mm(cornerAt.lipOut - wS)}`, 'Board overhang'), { size: 11.5, fill: C.dim, weight: 700 });
   s += `<path d="M${F3.X(wS)} ${F3.Y(u) + 2}V${F3.Y(u) + 24}M${F3.X(cornerAt.lipOut)} ${F3.Y(u) + 2}V${F3.Y(u) + 24}" stroke="${C.dim}" stroke-width="0.6" stroke-dasharray="2 3"/>`;
-  s += text(F3.X(wS) + 8, F3.Y(zl + 0.07), '下半截不动', { size: 11.5, fill: C.sub });
-  s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) + 16, `外沿还在离墙 ${mm(wS)}`, { size: 11.5, fill: C.sub });
+  if (bi) {
+    // 右边紧挨着标高尺：中文两行在上，英文两行在下，都不超过尺子
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) - 4, '下半截不动', { size: 11.5, fill: C.sub, raw: true });
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) + 11, `外沿离墙 ${mm(wS)}`, { size: 11.5, fill: C.sub, raw: true });
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) + 26, 'Lower half same,', { size: 10.5, fill: EN_FILL });
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) + 39, `edge ${mm(wS)} from wall`, { size: 10.5, fill: EN_FILL });
+  } else {
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07), '下半截不动', { size: 11.5, fill: C.sub });
+    s += text(F3.X(wS) + 8, F3.Y(zl + 0.07) + 16, `外沿还在离墙 ${mm(wS)}`, { size: 11.5, fill: C.sub });
+  }
   const n3 = F3.Y(zl - 0.13) + 22;
-  P = para(28, n3, `跟直段比：下半截一点没变；它上面那块灯槽底板往房间里多挑出 ${mm(cornerAt.lipOut - wS)}，挡边立在它的圆弧边上，灯槽和灯带跟着整体外移。背板离旧边吊远了，中间是空的，上面封到顶。`, 37, { size: 12, fill: C.sub });
-  s += P.s;
-  const end3 = P.y;
+  Pg = para(28, n3, P(`跟直段比：下半截一点没变；它上面那块灯槽底板往房间里多挑出 ${mm(cornerAt.lipOut - wS)}，挡边立在它的圆弧边上，灯槽和灯带跟着整体外移。背板离旧边吊远了，中间是空的，上面封到顶。`,
+    `Compared with the straight run: lower half is the same. The cove base board sticks out ${mm(cornerAt.lipOut - wS)} more; lip, cove and LED strip move out with it. Behind the back board is a void, closed up to the ceiling.`,
+    `跟直段比：下半截不变；灯槽底板多挑出 ${mm(cornerAt.lipOut - wS)}，挡边、灯槽和灯带整体外移。背板后面是空的，封到顶。`), bi ? 44 : 37, { size: 12, fill: C.sub });
+  s += Pg.s;
+  const end3 = Pg.y;
 
   // 2—2：面向沙发墙看，阳台墙在右手边
-  const yR = 0.45, ox2 = 622;
-  s += text(ox2, y0, '2—2  阳台端边吊，面向沙发墙看（阳台墙在右）', { size: 14.5, weight: 700 });
-  const F4 = { S: 9, X: (y) => ox2 + (yR - y) * 100 * 9, Y: (z) => y0 + 18 + (H + 0.07 - z) * 100 * 9 };
+  const yR = 0.45, ox2 = bi ? 716 : 622;
+  s += text(ox2, y0, P('2—2  阳台端边吊，面向沙发墙看（阳台墙在右）', '2—2  Balcony-end L-box, facing the sofa wall (balcony wall on the right)'), { size: 14.5, weight: 700 });
+  const F4 = { S: 9, X: (y) => ox2 + (yR - y) * 100 * 9, Y: (z) => y0 + 18 + yt + (H + 0.07 - z) * 100 * 9 };
   const zB2 = zl - 0.13;
   s += rc(F4, -0.08, 0, zB2, H + 0.07, C.wall, { stroke: 'none' });
   s += rc(F4, -0.08, yR, H, H + 0.07, C.wall, { stroke: 'none' });
@@ -1004,7 +1245,7 @@ export function detailCornerSVG(data, key, noSpots = false) {
   // 后面看到的：下半截的侧面
   s += rc(F4, 0, yR, zl, u, D.lower, { sw: 0.9, opacity: 0.75 });
   s += text(F4.X(0.23), F4.Y(zl + 0.085), '后面：下半截的侧面', { size: 12, anchor: 'middle', weight: 700 });
-  s += text(F4.X(0.23), F4.Y(zl + 0.085) + 17, `高 ${mm(u - zl)}，一直通到阳台墙`, { size: 11.5, anchor: 'middle' });
+  s += text(F4.X(0.23), F4.Y(zl + 0.085) + 17, P(`高 ${mm(u - zl)}，一直通到阳台墙`, `${mm(u - zl)} high, runs to the balcony wall`), { size: 11.5, anchor: 'middle' });
   // 切到的：阳台端边吊
   const yBack = wE - c.trough, yLipIn = wE - c.lipThickness, yLed = wE - G.ledOff;
   s += rc(F4, 0, yBack - BOARD, zFloor, H, '#ffffff', { stroke: 'none' });
@@ -1016,59 +1257,89 @@ export function detailCornerSVG(data, key, noSpots = false) {
   s += `<path d="M${F4.X(yLed)} ${F4.Y(zFloor + 0.02)}V${F4.Y(H - 0.012)}" stroke="${C.led}" stroke-width="2" stroke-dasharray="3 3"/>`;
   s += text(F4.X(yBack / 2), F4.Y(zFloor + 0.07), '龙骨空腔', { size: 11.5, fill: C.sub, anchor: 'middle' });
   s += text(F4.X(yBack / 2), F4.Y(zFloor + 0.07) + 16, '封到顶', { size: 11.5, fill: C.sub, anchor: 'middle' });
-  s += dimH(F4.X(wE), F4.X(0), F4.Y(zl) + 30, `边吊宽 ${mm(wE)}`, { below: true });
+  s += dimH(F4.X(wE), F4.X(0), F4.Y(zl) + 30, `${L('边吊宽', 'L-box width')} ${mm(wE)}`, { below: true });
   s += dimH(F4.X(wE), F4.X(yBack), F4.Y(H - 0.02), mm(c.trough), { below: true });
   // 标高（左边）
   const xl = F4.X(yR) + 6;
-  for (const [z, name] of [[zLip, '挡边顶'], [u, '边吊底'], [zl, '下半截底']]) {
+  for (const [z, name, en] of [[zLip, '挡边顶', 'Lip top'], [u, '边吊底', 'L-box underside'], [zl, '下半截底', 'Lower half underside']]) {
     s += `<path d="M${xl - 4} ${F4.Y(z)}H${F4.X(z === zl ? yR : wE) - 4}" stroke="${D.guide}" stroke-width="0.9" stroke-dasharray="4 3"/>`;
-    s += text(xl - 8, F4.Y(z) + 4, `${name} ${mm(z)}`, { size: 11.5, fill: C.dim, anchor: 'end' });
+    s += text(xl - 8, F4.Y(z) + 4, P(`${name} ${mm(z)}`, en), { size: 11.5, fill: C.dim, anchor: 'end' });
   }
-  P = para(ox2, n3, `阳台端边吊是普通的一层：宽 ${mm(wE)}、底 ${mm(u)}，灯槽和挡边跟沙发墙直段是同一个尺寸、同一个高度，所以转一圈能接平。下半截比它低 ${mm(u - zl)}，在离沙发墙 ${mm(wS)} 的地方形成一个台阶。`, 37, { size: 12, fill: C.sub });
-  s += P.s;
+  Pg = para(ox2, n3, P(`阳台端边吊是普通的一层：宽 ${mm(wE)}、底 ${mm(u)}，灯槽和挡边跟沙发墙直段是同一个尺寸、同一个高度，所以转一圈能接平。下半截比它低 ${mm(u - zl)}，在离沙发墙 ${mm(wS)} 的地方形成一个台阶。`,
+    `Balcony-end L-box is one normal layer: ${mm(wE)} wide, underside ${mm(u)}. Cove and lip are the same size and level as the sofa wall run, so they join flush. The lower half is ${mm(u - zl)} lower: a step at ${mm(wS)} from the sofa wall.`,
+    `阳台端边吊是普通一层：宽 ${mm(wE)}、底 ${mm(u)}，灯槽和挡边跟直段同尺寸同高度，能接平。下半截比它低 ${mm(u - zl)}，在离沙发墙 ${mm(wS)} 处形成台阶。`), bi ? 38 : 37, { size: 12, fill: C.sub });
+  s += Pg.s;
 
   // 第三排：转角怎么做
-  let y1 = Math.max(end3, P.y) + 30;
+  let y1 = Math.max(end3, Pg.y) + 30;
   s += `<path d="M28 ${y1 - 22}H${w - 28}" stroke="#d9d5cb" stroke-width="1"/>`;
   s += text(28, y1 + 4, '转角怎么做', { size: 14.5, weight: 700 });
   const dn = data.ceiling.diningTransverse;
-  let L = listing(28, y1 + 32, [
-    `下半截不拐弯：照直段的做法一直做到阳台墙。转角里它的侧面（离墙 ${mm(wS)}、高 ${mm(u - zl)}）一直露到墙。`,
-    `找圆心 O：离沙发墙 ${mm(cx)}、离阳台墙 ${mm(cy)}。在 O 点钉个钉子拉线画圆：挡边外沿 R${mm(R)}，灯槽背板 R${mm(R + c.trough)}，灯带中心 R${mm(ledR)}。`,
-    `转角底板：标高 ${mm(u)}，跟阳台端边吊的底是同一个面，最好跟它用一整块板。按 R${mm(R)} 锯出内凹的圆弧，从 A 点（在下半截外沿上，离阳台墙 ${mm(cy)}）到 B 点（在阳台端边吊外沿上，离沙发墙 ${mm(cx)}）。最宽的地方比下半截外沿多挑出约 ${mm(over45)}。`,
-    `圆弧挡边：高 ${mm(c.lipHeight)}（顶离地 ${mm(zLip)}）、厚 ${mm(c.lipThickness)}，立在底板的圆弧边上。用能弯的薄板叠两层，或者在板背面锯缝再弯。过了 A 点，挡边就是直段那块外侧立板的上沿，两头要对平。`,
-    `圆弧背板：R${mm(R + c.trough)}，从槽底（${mm(zFloor)}）做到原天花，同样弯。背板和两面墙之间的角落封实。`,
-    `转角的灯带：弧长约 ${mm(sched.living[1].length)}。硬铝槽弯不了，这一段不装铝槽，或者截成 3 小段（每段约 ${mm(chord)}）拼。灯带平放时不能侧着弯：用可侧弯的款，或者分段直着贴、段和段之间用线接。`,
-    `批灰时把圆弧和直段的接头磨顺。挡边顶面转一圈都在同一个高度（${mm(zLip)}）。`,
-  ], 82, { gap: 7 });
-  s += L.s;
-  y1 = L.y + 14;
+  const wide = bi ? 90 : 82;
+  let Lst = listing(28, y1 + 32, [
+    P(`下半截不拐弯：照直段的做法一直做到阳台墙。转角里它的侧面（离墙 ${mm(wS)}、高 ${mm(u - zl)}）一直露到墙。`,
+      `Lower half does not turn: build it straight to the balcony wall, same as the straight run. Its side (${mm(wS)} from wall, ${mm(u - zl)} high) shows all the way to the wall.`,
+      `下半截不拐弯：照直段一直做到阳台墙。侧面（离墙 ${mm(wS)}、高 ${mm(u - zl)}）一直露到墙。`),
+    P(`找圆心 O：离沙发墙 ${mm(cx)}、离阳台墙 ${mm(cy)}。在 O 点钉个钉子拉线画圆：挡边外沿 R${mm(R)}，灯槽背板 R${mm(R + c.trough)}，灯带中心 R${mm(ledR)}。`,
+      `Find centre O: ${mm(cx)} from sofa wall, ${mm(cy)} from balcony wall. Nail at O and swing a string: lip edge R${mm(R)}, cove back board R${mm(R + c.trough)}, LED centre R${mm(ledR)}.`,
+      `找圆心 O：离沙发墙 ${mm(cx)}、离阳台墙 ${mm(cy)}。钉钉子拉线画圆：挡边外沿 R${mm(R)}，灯槽背板 R${mm(R + c.trough)}，灯带中心 R${mm(ledR)}。`),
+    P(`转角底板：标高 ${mm(u)}，跟阳台端边吊的底是同一个面，最好跟它用一整块板。按 R${mm(R)} 锯出内凹的圆弧，从 A 点（在下半截外沿上，离阳台墙 ${mm(cy)}）到 B 点（在阳台端边吊外沿上，离沙发墙 ${mm(cx)}）。最宽的地方比下半截外沿多挑出约 ${mm(over45)}。`,
+      `Corner base board at ${mm(u)}, same face as the balcony-end L-box underside (one board is best). Cut curve R${mm(R)} from A to B. Max overhang about ${mm(over45)}.`,
+      `转角底板：标高 ${mm(u)}，跟阳台端边吊的底同一个面，最好用一整块板。按 R${mm(R)} 从 A 点到 B 点锯圆弧。最多挑出约 ${mm(over45)}。`),
+    P(`圆弧挡边：高 ${mm(c.lipHeight)}（顶离地 ${mm(zLip)}）、厚 ${mm(c.lipThickness)}，立在底板的圆弧边上。用能弯的薄板叠两层，或者在板背面锯缝再弯。过了 A 点，挡边就是直段那块外侧立板的上沿，两头要对平。`,
+      `Curved lip: ${mm(c.lipHeight)} high (top at ${mm(zLip)}), ${mm(c.lipThickness)} thick, on the curved edge. Two layers of thin bendable board, or kerf-cut the back and bend. Line it up with the straight outer side board at A.`,
+      `圆弧挡边：高 ${mm(c.lipHeight)}（顶 ${mm(zLip)}）、厚 ${mm(c.lipThickness)}，立在圆弧边上。薄板叠两层弯，或背面锯缝再弯。在 A 点跟直段外侧立板对平。`),
+    P(`圆弧背板：R${mm(R + c.trough)}，从槽底（${mm(zFloor)}）做到原天花，同样弯。背板和两面墙之间的角落封实。`,
+      `Curved back board: R${mm(R + c.trough)}, from cove floor (${mm(zFloor)}) up to the ceiling. Close up the corner behind it.`,
+      `圆弧背板：R${mm(R + c.trough)}，从槽底（${mm(zFloor)}）到原天花。背板后面的角落封实。`),
+    P(`转角的灯带：弧长约 ${mm(sched.living[1].length)}。硬铝槽弯不了，这一段不装铝槽，或者截成 3 小段（每段约 ${mm(chord)}）拼。灯带平放时不能侧着弯：用可侧弯的款，或者分段直着贴、段和段之间用线接。`,
+      `LED strip at the corner: about ${mm(sched.living[1].length)} long. Rigid profile cannot bend: leave it out here, or use 3 short pieces (about ${mm(chord)} each). Use a side-bending LED strip, or short straight pieces joined by wire.`,
+      `转角灯带：弧长约 ${mm(sched.living[1].length)}。硬铝槽弯不了：这段不装，或截 3 小段（每段约 ${mm(chord)}）拼。灯带用可侧弯的款，或分段直贴用线接。`),
+    P(`批灰时把圆弧和直段的接头磨顺。挡边顶面转一圈都在同一个高度（${mm(zLip)}）。`,
+      `Sand the joint between curve and straight run smooth. Lip top is at one level all round (${mm(zLip)}).`,
+      `圆弧和直段的接头磨顺。挡边顶转一圈同一高度（${mm(zLip)}）。`),
+  ], wide, { gap: 7 });
+  s += Lst.s;
+  y1 = Lst.y + 14;
   s += text(28, y1 + 4, '餐厅端的转角', { size: 14.5, weight: 700 });
-  L = listing(28, y1 + 30, [
-    `做法一样，上下对称：把「阳台墙」换成「餐厅端旧横吊朝客厅的那个侧面」，圆心离沙发墙 ${mm(cx)}、离那个侧面 ${mm(cy)}。`,
+  Lst = listing(28, y1 + 30, [
+    P(`做法一样，上下对称：把「阳台墙」换成「餐厅端旧横吊朝客厅的那个侧面」，圆心离沙发墙 ${mm(cx)}、离那个侧面 ${mm(cy)}。`,
+      `Same method, mirrored. Use the living-room face of the existing dining-end box-up in place of the balcony wall. Centre: ${mm(cx)} from sofa wall, ${mm(cy)} from that face.`,
+      `做法一样，上下对称：「阳台墙」换成餐厅端旧横吊朝客厅的侧面。圆心离沙发墙 ${mm(cx)}、离那个侧面 ${mm(cy)}。`),
     Math.abs(dn.z[0] - zl) < 1e-6
-      ? `下半截一直顶到旧横吊。两者的底都是离地 ${mm(zl)}，接平，接缝贴带。`
-      : `下半截一直顶到旧横吊。旧横吊底离地 ${mm(dn.z[0])}，跟下半截底（${mm(zl)}）差 ${mm(Math.abs(dn.z[0] - zl))}。`,
-    `餐厅端新做的边吊（宽 ${mm(wE)}、底 ${mm(u)}）贴在旧横吊的侧面上，旧横吊在它后面往下多露 ${mm(u - dn.z[0])}。旧横吊的尺寸是照片估的，没量过。`,
-  ], 82, { marks: 'dot', gap: 6 });
-  s += L.s;
-  y1 = L.y + 14;
+      ? P(`下半截一直顶到旧横吊。两者的底都是离地 ${mm(zl)}，接平，接缝贴带。`,
+        `Lower half runs right up to the existing dining-end box-up. Both undersides at ${mm(zl)}: join flush, tape the joint.`,
+        `下半截顶到旧横吊，两者的底都是 ${mm(zl)}，接平，接缝贴带。`)
+      : P(`下半截一直顶到旧横吊。旧横吊底离地 ${mm(dn.z[0])}，跟下半截底（${mm(zl)}）差 ${mm(Math.abs(dn.z[0] - zl))}。`,
+        `Lower half runs right up to the existing dining-end box-up. Its underside is at ${mm(dn.z[0])}, ${mm(Math.abs(dn.z[0] - zl))} different from the lower half (${mm(zl)}).`),
+    P(`餐厅端新做的边吊（宽 ${mm(wE)}、底 ${mm(u)}）贴在旧横吊的侧面上，旧横吊在它后面往下多露 ${mm(u - dn.z[0])}。旧横吊的尺寸是照片估的，没量过。`,
+      `New dining-end L-box (${mm(wE)} wide, underside ${mm(u)}) is fixed to the side of the existing box-up, which shows ${mm(u - dn.z[0])} below it. Existing box-up size is from photos, not measured.`,
+      `餐厅端新边吊（宽 ${mm(wE)}、底 ${mm(u)}）贴在旧横吊侧面，旧横吊往下多露 ${mm(u - dn.z[0])}。旧横吊尺寸是照片估的。`),
+  ], wide, { marks: 'dot', gap: 6 });
+  s += Lst.s;
+  y1 = Lst.y + 14;
   s += text(28, y1 + 4, '注意', { size: 14.5, weight: 700, fill: C.dim });
   const notes = [];
   const s1 = withSpot ? c.spots.y.find((y) => y < cy) : null;
-  if (s1 != null) notes.push(`第一个射灯（离阳台墙 ${mm(s1)}）在转角范围里。它装在下半截的底面，跟上面的圆弧不冲突，但这里上面的底板是挑出来的，龙骨要让开射灯孔。`);
-  notes.push(`窗帘轨如果装在阳台端边吊的底面（离地 ${mm(u)}），走到离沙发墙 ${mm(wS)} 的地方会碰到下半截的侧面，轨道要在这里收头。装之前跟窗帘师傅对一下。`);
-  notes.push('圆弧部分对手工要求高，建议先用夹板做一块 1:1 的圆弧模板，两个转角共用，保证两头一样。');
-  L = listing(28, y1 + 30, notes, 82, { marks: 'dot', gap: 6 });
-  s += L.s;
-  return wrap(w, L.y + 16, s, `做法 ${key} 施工详图：转角`);
+  if (s1 != null) notes.push(P(`第一个射灯（离阳台墙 ${mm(s1)}）在转角范围里。它装在下半截的底面，跟上面的圆弧不冲突，但这里上面的底板是挑出来的，龙骨要让开射灯孔。`,
+    `Spotlight 1 (${mm(s1)} from balcony wall) is inside the corner zone. It sits in the lower half, no clash with the curve. Keep framing clear of its hole.`,
+    `第一个射灯（离阳台墙 ${mm(s1)}）在转角范围里，装在下半截底面，跟圆弧不冲突；龙骨让开射灯孔。`));
+  notes.push(P(`窗帘轨如果装在阳台端边吊的底面（离地 ${mm(u)}），走到离沙发墙 ${mm(wS)} 的地方会碰到下半截的侧面，轨道要在这里收头。装之前跟窗帘师傅对一下。`,
+    `Curtain track under the balcony-end L-box (${mm(u)}) will hit the side of the lower half at ${mm(wS)} from the sofa wall. Stop the track there. Check with the curtain installer first.`,
+    `窗帘轨装在阳台端边吊底面（${mm(u)}）的话，到离沙发墙 ${mm(wS)} 处会碰到下半截侧面，在这里收头。先跟窗帘师傅对一下。`));
+  notes.push(P('圆弧部分对手工要求高，建议先用夹板做一块 1:1 的圆弧模板，两个转角共用，保证两头一样。',
+    'Make a 1:1 plywood template of the curve and use it for both corners so they match.',
+    '圆弧先用夹板做 1:1 模板，两个转角共用。'));
+  Lst = listing(28, y1 + 30, notes, wide, { marks: 'dot', gap: 6 });
+  s += Lst.s;
+  return wrap(w, Lst.y + 16 + head.dy, head.s + shift(s, head.dy), `做法 ${key} 施工详图：转角`);
 }
 
 export const DRAWINGS = [
   { id: 'section', name: '当前做法剖面', make: (app) => sectionSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
   { id: 'sections', name: '六种剖面对比', make: (app) => sectionsAllSVG(app.data, app.state.spotsOff) },
-  { id: 'detail', name: (app) => `${app.state.option} 剖面详图`, when: (app) => hasDetail(app.data, app.state.option), make: (app) => detailSectionSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
-  { id: 'corner', name: (app) => `${app.state.option} 转角详图`, when: (app) => hasDetail(app.data, app.state.option), make: (app) => detailCornerSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
+  { id: 'detail', name: (app) => P(`${app.state.option} 剖面详图`, `${app.state.option} section detail`), when: (app) => hasDetail(app.data, app.state.option), make: (app) => detailSectionSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
+  { id: 'corner', name: (app) => P(`${app.state.option} 转角详图`, `${app.state.option} corner detail`), when: (app) => hasDetail(app.data, app.state.option), make: (app) => detailCornerSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
   { id: 'living', name: '客厅天花布置', make: (app) => livingPlanSVG(app.data, app.state.option, !!app.state.spotsOff[app.state.option]) },
   { id: 'master', name: '主卧天花布置', make: (app) => masterPlanSVG(app.data, app.state.masterBeam) },
   { id: 'bom', name: '灯带和铝槽清单', make: (app) => scheduleSVG(app.data, app.state.option) },

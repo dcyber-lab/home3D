@@ -97,8 +97,8 @@ function structure(data) {
   return JSON.stringify(d);
 }
 
-/** 从当前页面的状态生成令牌内容 */
-export function buildShare(app) {
+/** 从当前页面的状态生成令牌内容。opts.bilingual = 工人页面显示成中英对照 */
+export function buildShare(app, opts = {}) {
   const s = app.state;
   const base = app.baseData;
   const spots = app.data.ceiling.living.common.spots;
@@ -122,6 +122,7 @@ export function buildShare(app) {
     sh: SHOW_KEYS.map((k) => (s.show[k] ? 1 : 0)).join(''),
     g: s.general ? 1 : 0,
   };
+  if (opts.bilingual) payload.lg = 'bi';       // 不带这一项就是只有中文（旧链接都是这样）
   const fu = diffFurniture(base.furniture, app.data.furniture);
   if (fu) payload.fu = fu;
   const furnitureChanges = fu ? Object.keys(fu.set).length + fu.add.length + fu.del.length : 0;
@@ -148,7 +149,7 @@ export function applyShare(base, p) {
   SHOW_KEYS.forEach((k, i) => { if (typeof p.sh === 'string' && p.sh[i] != null) show[k] = p.sh[i] === '1'; });
   return {
     data: d,
-    init: { view: d.cameras.some((c) => c.id === p.vw) ? p.vw : 'overview', show, general: p.g !== 0 },
+    init: { view: d.cameras.some((c) => c.id === p.vw) ? p.vw : 'overview', show, general: p.g !== 0, lang: p.lg === 'bi' ? 'bi' : 'zh' },
     info: { date: p.t, dataVersion: p.dv, stale: p.dv !== base.meta.version },
   };
 }

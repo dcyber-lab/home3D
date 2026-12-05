@@ -6,6 +6,7 @@ import { DRAWINGS } from './drawings.js';
 import { livingSpotInfo } from './ceiling.js';
 import { buildShare, encodeShare, shareURL } from './share.js';
 import { round2 } from './geo.js';
+import { L, P, E, B, pair, isBi } from './i18n.js';
 
 /** 小小的 DOM 帮手 */
 function h(tag, attrs = {}, ...children) {
@@ -17,14 +18,31 @@ function h(tag, attrs = {}, ...children) {
     else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'value') el.value = v;
     else if (k === 'checked') el.checked = v;
+    else if (k === 'title' || k === 'aria-label') el.setAttribute(k, B(v));
     else el.setAttribute(k, v === true ? '' : v);
   }
   for (const c of children.flat()) {
     if (c == null || c === false) continue;
-    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+    if (c.nodeType) el.append(c);
+    else el.append(...textNodes(c));
   }
   return el;
 }
+
+/** 一串文字 → 节点。中英对照时中文后面跟一个 <span class="en">English</span> */
+function textNodes(s) {
+  const [zh, en] = pair(s);
+  const nodes = [document.createTextNode(zh)];
+  if (en) {
+    const span = document.createElement('span');
+    span.className = 'en';
+    span.lang = 'en';
+    span.textContent = en;
+    nodes.push(span);
+  }
+  return nodes;
+}
+const setText = (el, s) => el.replaceChildren(...textNodes(s));
 
 const HINTS = {
   orbit: '拖动旋转 · 滚轮缩放 · 右键平移 · 双击地面走进去 · 点家具可以换',
@@ -136,7 +154,7 @@ export function initUI(app, opts = {}) {
     h('button', { class: 'seg', 'data-k': String(b), onclick: () => app.setMasterBeam(b) }, `${b}°`));
   const slider = (label, min, max, step, value, fmtFn, onInput) => {
     const out = h('output', {}, fmtFn(value));
-    const input = h('input', { type: 'range', min, max, step, value, oninput: (e) => { out.textContent = fmtFn(Number(e.target.value)); onInput(Number(e.target.value)); } });
+    const input = h('input', { type: 'range', min, max, step, value, oninput: (e) => { setText(out, fmtFn(Number(e.target.value))); onInput(Number(e.target.value)); } });
     return h('label', { class: 'slider' }, h('span', {}, label), input, out);
   };
 
@@ -157,10 +175,11 @@ export function initUI(app, opts = {}) {
     el.sync = () => { for (const b of btns) b.classList.toggle('on', b.dataset.k === get()); };
     return el;
   };
-  refs.wallSwatches = swatches(app.M.wallOptions(), () => app.M.wallFinish, (k) => app.M.setWall(k));
-  refs.ceilingSwatches = swatches(app.M.ceilingOptions(), () => app.M.ceilingFinish, (k) => app.M.setCeiling(k));
+  // 色块和「添加家具」只有可编辑的页面才有
+  refs.wallSwatches = ro ? null : swatches(app.M.wallOptions(), () => app.M.wallFinish, (k) => app.M.setWall(k));
+  refs.ceilingSwatches = ro ? null : swatches(app.M.ceilingOptions(), () => app.M.ceilingFinish, (k) => app.M.setCeiling(k));
 
-  refs.addSelect = h('select', {}, Object.entries(COMPONENTS).map(([k, v]) => h('option', { value: k }, `${v.cat} · ${v.label}`)));
+  refs.addSelect = ro ? null : h('select', {}, Object.entries(COMPONENTS).map(([k, v]) => h('option', { value: k }, `${v.cat} · ${v.label}`)));
   refs.dirty = h('p', { class: 'hint dirty' });
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => {
     const f = e.target.files[0];
@@ -176,7 +195,7 @@ export function initUI(app, opts = {}) {
     h('header', {},
       h('div', {},
         h('h1', {}, data.meta.title, ro ? h('span', { class: 'badge' }, '只读') : null),
-        h('p', {}, ro ? `施工版 · ${opts.share.date} 生成` : `${data.meta.subtitle} · 全屋 3D`)),
+        h('p', {}, ro ? P(`施工版 · ${opts.share.date} 生成`, `For site use · issued ${opts.share.date}`) : `${data.meta.subtitle} · 全屋 3D`)),
       h('button', { class: 'icon', title: '收起面板', 'aria-label': '收起面板', onclick: () => setPanel(false) }, '‹')),
     h('div', { class: 'scroll' },
       ro
@@ -196,9 +215,9 @@ export function initUI(app, opts = {}) {
       section('显示', false,
         h('div', { class: 'toggles' }, refs.toggles),
         h('div', { class: 'field' }, h('span', {}, '主卧射灯'),
-          ro ? h('span', {}, `${app.state.masterBeam}°（已定）`) : h('div', { class: 'segs' }, refs.beamButtons)),
+          ro ? h('span', {}, L(`${app.state.masterBeam}°（已定）`, '(confirmed)')) : h('div', { class: 'segs' }, refs.beamButtons)),
         slider('曝光', -2, 2, 0.1, 0, (v) => (v > 0 ? '+' : '') + v.toFixed(1), (v) => app.setExposure(v)),
-        slider('剖切高度', 0.3, 3, 0.05, 3, (v) => (v >= 2.95 ? '不切' : v.toFixed(2) + ' m'), (v) => app.setClip(v))),
+        slider('剖切高度', 0.3, 3, 0.05, 3, (v) => (v >= 2.95 ? L('不切', 'Off') : v.toFixed(2) + ' m'), (v) => app.setClip(v))),
       ro
         ? section('材质和墙漆（已定）', false,
           h('div', { class: 'kv' }, h('span', {}, '墙面'), h('b', {}, app.M.wallOptions()[app.M.wallFinish].label)),
@@ -230,9 +249,10 @@ export function initUI(app, opts = {}) {
           h('button', { class: 'btn', onclick: openShare, title: '把现在的方案定下来，生成一个只能看、不能改的链接' }, '只读链接（给工人）'))),
       section('待现场确认', false,
         h('ul', { class: 'confirm' }, (data.toConfirm || []).map((t) =>
-          h('li', {}, h('b', {}, t.item), h('span', {}, `现在用：${t.now}`), h('em', {}, t.why))))),
+          h('li', {}, h('b', {}, t.item), h('span', {}, P(`现在用：${t.now}`, `Now using: ${E(t.now)}`)), h('em', {}, t.why))))),
       h('p', { class: 'foot' }, ro
-        ? `这是只读链接，内容不能改；要调整请找业主重新发一个。数据版本 ${data.meta.version}${opts.share.stale ? `（链接生成时是 ${opts.share.dataVersion}，尺寸数据之后更新过）` : ''}`
+        ? P(`这是只读链接，内容不能改；要调整请找业主重新发一个。数据版本 ${data.meta.version}${opts.share.stale ? `（链接生成时是 ${opts.share.dataVersion}，尺寸数据之后更新过）` : ''}`,
+          `This link is read-only and cannot be edited. For any change, ask the owner to send a new link. Data version ${data.meta.version}${opts.share.stale ? ` (the link was made at ${opts.share.dataVersion}; the dimensions were updated after that)` : ''}`)
         : `数据版本 ${data.meta.version} · 尺寸按建模说明，带“假设”的没量过`)));
   if (ro) panel.classList.add('ro');
 
@@ -362,7 +382,7 @@ export function initUI(app, opts = {}) {
         h('div', { class: 'tabs' }, drawings.map((d) => h('button', { class: 'tab' + (d.id === def.id ? ' on' : ''), onclick: () => openDrawings(d.id) }, drawingName(d)))),
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => window.print() }, '打印 / 存 PDF'),
-          h('button', { class: 'btn ghost', onclick: () => download(`${drawingName(def)}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
+          h('button', { class: 'btn ghost', onclick: () => download(`${pair(drawingName(def)).filter(Boolean).join(' ')}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
           h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: closeDrawings }, '×'))),
       sheet));
     modal.hidden = false;
@@ -397,8 +417,12 @@ export function initUI(app, opts = {}) {
   }
 
   /** 把现在的方案定下来，生成给工人的只读链接 */
+  const SHARE_LANG_KEY = 'home3d.shareLang';
   function openShare() {
-    const { payload, furnitureChanges, structureDiffers } = buildShare(app);
+    // 中英对照：默认开着（工人不一定都看中文），选过一次就记住
+    let bilingual = true;
+    try { bilingual = localStorage.getItem(SHARE_LANG_KEY) !== 'zh'; } catch { /* 存不了就用默认 */ }
+    const { payload, furnitureChanges, structureDiffers } = buildShare(app, { bilingual });
     const url = shareURL(encodeShare(payload));
     const opt = data.ceiling.living.options[payload.o];
     const spots = opt.spotZ == null ? '洗墙灯带（这个做法没有射灯）'
@@ -424,7 +448,15 @@ export function initUI(app, opts = {}) {
           li('天花和边吊', app.M.ceilingOptions()[payload.cl].label),
           li('地板', FLOOR_FINISHES[payload.fl].label),
           li('家具', furnitureChanges ? `仓库里的布置 + 你在这台电脑上改的 ${furnitureChanges} 处` : '仓库里的布置'),
-          li('打开时', `${data.scenes[payload.s].name} · ${(data.cameras.find((c) => c.id === payload.vw) || {}).name || '鸟瞰全屋'}`)),
+          li('打开时', `${data.scenes[payload.s].name} · ${(data.cameras.find((c) => c.id === payload.vw) || {}).name || '鸟瞰全屋'}`),
+          li('文字', bilingual ? '中英对照' : '只有中文')),
+        h('label', { class: 'toggle share-lang' },
+          h('input', { type: 'checkbox', checked: bilingual, onchange: (e) => {
+            try { localStorage.setItem(SHARE_LANG_KEY, e.target.checked ? 'bi' : 'zh'); } catch { /* 存不了也照样换 */ }
+            openShare();
+          } }),
+          h('span', { class: 'track' }),
+          h('span', {}, '中英对照：界面和施工图每句中文后面带英文（新加坡工地的叫法）')),
         field,
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: copy }, '复制链接'),
@@ -459,8 +491,7 @@ export function initUI(app, opts = {}) {
     for (const b of refs.viewButtons) b.classList.toggle('on', b.dataset.k === s.view);
     for (const b of refs.beamButtons) b.classList.toggle('on', Number(b.dataset.k) === s.masterBeam);
     for (const t of refs.toggles) t.sync();
-    refs.wallSwatches.sync();
-    refs.ceilingSwatches.sync();
+    if (refs.wallSwatches) { refs.wallSwatches.sync(); refs.ceilingSwatches.sync(); }
     const controls = ro ? [] : [
       // 每个做法各自一个开关：关掉 = 这个做法不装客厅射灯。主卧射灯不受影响
       opt.spotZ != null
@@ -478,21 +509,22 @@ export function initUI(app, opts = {}) {
         h('div', { class: 'segs' }, beamChoices.map((b) =>
           h('button', { class: 'seg' + (b === spotCfg.beam ? ' on' : ''), onclick: () => app.setLivingSpotLayout({ beam: b }) }, `${b}°`)))) : null,
     ];
-    refs.optCard.replaceChildren(
+    // replaceChildren 会把 null 写成 "null" 四个字，先滤掉
+    refs.optCard.replaceChildren(...[
       h('h3', {}, h('b', {}, s.option), opt.name),
-      h('p', {}, opt.shape),
+      isBi() ? null : h('p', {}, opt.shape),     // 中英对照（给工人）：坐标那一行不出，看剖面图就行
       h('div', { class: 'tags' },
         opt.spotZ == null ? h('span', {}, '无射灯')
-          : hasSpots ? h('span', {}, `射灯底 ${opt.spotZ.toFixed(2)} m`)
+          : hasSpots ? h('span', {}, `${L('射灯底', 'Spotlight underside')} ${opt.spotZ.toFixed(2)} m`)
           : h('span', { class: 'off' }, '不装射灯'),
-        info ? (hasSpots ? h('span', {}, `光斑尖离地 ${info.tip.toFixed(2)} m`) : null) : h('span', {}, '洗墙灯带'),
-        h('span', {}, `边吊底 ${opt.under.toFixed(2)} m`),
-        ro && hasSpots ? h('span', {}, `射灯 ${count} 个 · 光束角 ${spotCfg.beam}°`) : null,
-        ro && hasSpots && info.spacing ? h('span', {}, `间距 ${info.spacing.toFixed(2)} m`) : null),
+        info ? (hasSpots ? h('span', {}, `${L('光斑尖离地', 'Beam peak above floor')} ${info.tip.toFixed(2)} m`) : null) : h('span', {}, '洗墙灯带'),
+        h('span', {}, `${L('边吊底', 'L-box underside')} ${opt.under.toFixed(2)} m`),
+        ro && hasSpots ? h('span', {}, L(`射灯 ${count} 个 · 光束角 ${spotCfg.beam}°`, `${count} spotlights · beam angle ${spotCfg.beam}°`)) : null,
+        ro && hasSpots && info.spacing ? h('span', {}, `${L('间距', 'Spacing')} ${info.spacing.toFixed(2)} m`) : null),
       opt.caveat && (hasSpots || !/光斑/.test(opt.caveat)) ? h('p', { class: 'caveat' }, opt.caveat) : null,
-      ...controls);
+      ...controls].filter((c) => c != null && c !== false));
     const sc = data.scenes[s.scene];
-    refs.sceneHint.textContent = sc.hint || '';
+    setText(refs.sceneHint, sc.hint || '');
     refs.sceneHint.hidden = !sc.hint;
     writeHash();
   }
@@ -502,9 +534,9 @@ export function initUI(app, opts = {}) {
     for (const b of refs.modeButtons) b.classList.toggle('on', b.dataset.k === mode);
     const key = editor.tool === 'measure' ? 'measure' : mode;
     const tip = (touch ? HINTS_TOUCH : HINTS)[key];
-    refs.hint.textContent = ro ? tip.replace('点家具可以换', '点家具看尺寸') : tip;
+    setText(refs.hint, ro ? tip.replace('点家具可以换', '点家具看尺寸') : tip);
     refs.measureBtn.classList.toggle('on', editor.tool === 'measure');
-    refs.measureBtn.textContent = editor.tool === 'measure' ? '退出测量' : '量距离';
+    setText(refs.measureBtn, editor.tool === 'measure' ? '退出测量' : '量距离');
     refs.clearMeasure.hidden = editor.measures.children.length === 0;
   }
 

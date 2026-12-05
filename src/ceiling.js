@@ -2,6 +2,7 @@
 // 灯具（射灯、灯带面光源）也在这里生成，开关和亮度由 lighting.js 统一管。
 import * as THREE from 'three';
 import { box, prism, V } from './geo.js';
+import { L as biL } from './i18n.js';
 
 const DEG = Math.PI / 180;
 
@@ -32,16 +33,16 @@ export function stripSchedule(data, optKey) {
     const p = e1 ? 'uplight' : 'std';
     living.push(
       seg('阳台端灯槽', W - cx),
-      seg(`阳台端转角 R${R.toFixed(2)}`, arcLen, 'arc', p),
+      seg(`${biL('阳台端转角', 'Balcony-end corner')} R${R.toFixed(2)}`, arcLen, 'arc', p),
       seg(e1 ? '沙发墙上照铝槽' : '沙发墙灯槽', run, 'straight', p),
-      seg(`餐厅端转角 R${R.toFixed(2)}`, arcLen, 'arc', p),
+      seg(`${biL('餐厅端转角', 'Dining-end corner')} R${R.toFixed(2)}`, arcLen, 'arc', p),
       seg('餐厅端灯槽', W - cx),
     );
   }
   const mR = m.cornerRadius;
   const master = [
     seg('窗墙灯槽', m.size.u - (m.headBand + mR)),
-    seg(`转角 R${mR.toFixed(2)}`, quarter(mR + o), 'arc'),
+    seg(`${biL('转角', 'Corner')} R${mR.toFixed(2)}`, quarter(mR + o), 'arc'),
     seg('床头墙灯槽', m.size.v - (m.windowBand + mR)),
   ];
   const cabinet = [seg('入户柜柜内', data.lights.entryCabinet.length)];
