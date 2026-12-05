@@ -21,6 +21,7 @@ export class ViewControls {
     this.keys = new Set();
     this.tween = null;
     this.blocked = false;           // 编辑器拖家具时暂停相机操作
+    this.lookOnly = false;          // 只读页面：只能转着看，不能走动、平移
     this.pointers = new Map();
     this.pinch = 0;
     this.onModeChange = () => {};
@@ -35,6 +36,18 @@ export class ViewControls {
     this.orbit.maxDistance = 70;
     this.orbit.zoomToCursor = true;
     this.orbit.addEventListener('change', () => this.onChange());
+  }
+
+  /** 只读页面用：站在原地转头，或者绕着看、缩放；走动和平移都关掉，工人不会走丢 */
+  setLookOnly() {
+    this.lookOnly = true;
+    this.orbit.enablePan = false;
+    this.orbit.zoomToCursor = false;
+    this.orbit.minDistance = 6;
+    this.orbit.maxDistance = 40;
+    // 双指留给浏览器自己放大缩小页面（看图用），单指才是转动
+    this.orbit.touches.TWO = null;
+    this.dom.style.touchAction = 'pinch-zoom';
   }
 
   setBlocked(b) {
@@ -192,7 +205,7 @@ export class ViewControls {
         this.yaw += dx * k;
         this.pitch += dy * k;
         this._applyAngles();
-      } else if (this.pointers.size === 2) {
+      } else if (this.pointers.size === 2 && !this.lookOnly) {
         const d = this._pinchDist();
         this.walkForward((d - this.pinch) * 0.006);
         this.pinch = d;
@@ -205,7 +218,7 @@ export class ViewControls {
     dom.addEventListener('pointerup', up);
     dom.addEventListener('pointercancel', up);
     dom.addEventListener('wheel', (e) => {
-      if (this.mode !== 'walk' || this.tween) return;
+      if (this.mode !== 'walk' || this.tween || this.lookOnly) return;
       e.preventDefault();
       const delta = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaY;
       this.walkForward(-delta * 0.0018);
@@ -216,7 +229,7 @@ export class ViewControls {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'q', 'e', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
-        if (this.mode === 'walk') {
+        if (this.mode === 'walk' && !this.lookOnly) {
           this.keys.add(k);
           if (k.startsWith('arrow')) e.preventDefault();
           this.onChange();

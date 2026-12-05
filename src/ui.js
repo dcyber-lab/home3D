@@ -6,43 +6,7 @@ import { DRAWINGS } from './drawings.js';
 import { livingSpotInfo } from './ceiling.js';
 import { buildShare, encodeShare, shareURL } from './share.js';
 import { round2 } from './geo.js';
-import { L, P, E, B, pair, isBi } from './i18n.js';
-
-/** 小小的 DOM 帮手 */
-function h(tag, attrs = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k === 'html') el.innerHTML = v;
-    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value') el.value = v;
-    else if (k === 'checked') el.checked = v;
-    else if (k === 'title' || k === 'aria-label') el.setAttribute(k, B(v));
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) {
-    if (c == null || c === false) continue;
-    if (c.nodeType) el.append(c);
-    else el.append(...textNodes(c));
-  }
-  return el;
-}
-
-/** 一串文字 → 节点。中英对照时中文后面跟一个 <span class="en">English</span> */
-function textNodes(s) {
-  const [zh, en] = pair(s);
-  const nodes = [document.createTextNode(zh)];
-  if (en) {
-    const span = document.createElement('span');
-    span.className = 'en';
-    span.lang = 'en';
-    span.textContent = en;
-    nodes.push(span);
-  }
-  return nodes;
-}
-const setText = (el, s) => el.replaceChildren(...textNodes(s));
+import { h, setText } from './dom.js';
 
 const HINTS = {
   orbit: '拖动旋转 · 滚轮缩放 · 右键平移 · 双击地面走进去 · 点家具可以换',
@@ -55,14 +19,9 @@ const HINTS_TOUCH = {
   measure: '依次点两个点量距离',
 };
 
-/**
- * opts.readOnly：给工人的只读页面。能看、能换视角和灯光场景、能量距离、能看施工图，
- * 但做法、射灯、材质、家具都不能改，也不出现任何修改入口。
- */
-export function initUI(app, opts = {}) {
-  const ro = !!opts.readOnly;
+/** 可编辑的页面（index.html）。给工人的只读页面在 viewer.js，不走这里 */
+export function initUI(app) {
   const editor = new Editor(app);
-  editor.readOnly = ro;
   app.editor = editor;
   const root = document.getElementById('ui');
   const touch = matchMedia('(pointer: coarse)').matches;
@@ -102,7 +61,6 @@ export function initUI(app, opts = {}) {
     return p.get('v');
   }
   function writeHash() {
-    if (ro) return;                 // 只读页面的地址就是令牌，不能动
     const s = app.state;
     const p = new URLSearchParams();
     p.set('o', s.option);
@@ -175,11 +133,10 @@ export function initUI(app, opts = {}) {
     el.sync = () => { for (const b of btns) b.classList.toggle('on', b.dataset.k === get()); };
     return el;
   };
-  // 色块和「添加家具」只有可编辑的页面才有
-  refs.wallSwatches = ro ? null : swatches(app.M.wallOptions(), () => app.M.wallFinish, (k) => app.M.setWall(k));
-  refs.ceilingSwatches = ro ? null : swatches(app.M.ceilingOptions(), () => app.M.ceilingFinish, (k) => app.M.setCeiling(k));
+  refs.wallSwatches = swatches(app.M.wallOptions(), () => app.M.wallFinish, (k) => app.M.setWall(k));
+  refs.ceilingSwatches = swatches(app.M.ceilingOptions(), () => app.M.ceilingFinish, (k) => app.M.setCeiling(k));
 
-  refs.addSelect = ro ? null : h('select', {}, Object.entries(COMPONENTS).map(([k, v]) => h('option', { value: k }, `${v.cat} · ${v.label}`)));
+  refs.addSelect = h('select', {}, Object.entries(COMPONENTS).map(([k, v]) => h('option', { value: k }, `${v.cat} · ${v.label}`)));
   refs.dirty = h('p', { class: 'hint dirty' });
   const fileInput = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async (e) => {
     const f = e.target.files[0];
@@ -194,44 +151,32 @@ export function initUI(app, opts = {}) {
   const panel = h('aside', { id: 'panel' },
     h('header', {},
       h('div', {},
-        h('h1', {}, data.meta.title, ro ? h('span', { class: 'badge' }, '只读') : null),
-        h('p', {}, ro ? P(`施工版 · ${opts.share.date} 生成`, `For site use · issued ${opts.share.date}`) : `${data.meta.subtitle} · 全屋 3D`)),
+        h('h1', {}, data.meta.title),
+        h('p', {}, `${data.meta.subtitle} · 全屋 3D`)),
       h('button', { class: 'icon', title: '收起面板', 'aria-label': '收起面板', onclick: () => setPanel(false) }, '‹')),
     h('div', { class: 'scroll' },
-      ro
-        ? section('客厅吊顶做法（已定）', true,
-          refs.optCard,
-          h('div', { class: 'row' },
-            h('button', { class: 'btn', onclick: () => openDrawings('section') }, '看剖面'),
-            h('button', { class: 'btn ghost', onclick: () => openDrawings('living') }, '天花布置图')))
-        : section('客厅吊顶做法', true,
-          h('div', { class: 'opts' }, refs.optButtons),
-          refs.optCard,
-          h('div', { class: 'row' },
-            h('button', { class: 'btn', onclick: () => openDrawings('section') }, '看剖面'),
-            h('button', { class: 'btn ghost', onclick: () => openDrawings('sections') }, '六种对比'))),
+      section('客厅吊顶做法', true,
+        h('div', { class: 'opts' }, refs.optButtons),
+        refs.optCard,
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => openDrawings('section') }, '看剖面'),
+          h('button', { class: 'btn ghost', onclick: () => openDrawings('sections') }, '六种对比'))),
       section('灯光场景', true, h('div', { class: 'segs two' }, refs.sceneButtons), refs.sceneHint),
       section('视角', true, h('div', { class: 'chips' }, refs.viewButtons)),
       section('显示', false,
         h('div', { class: 'toggles' }, refs.toggles),
         h('div', { class: 'field' }, h('span', {}, '主卧射灯'),
-          ro ? h('span', {}, L(`${app.state.masterBeam}°（已定）`, '(confirmed)')) : h('div', { class: 'segs' }, refs.beamButtons)),
+          h('div', { class: 'segs' }, refs.beamButtons)),
         slider('曝光', -2, 2, 0.1, 0, (v) => (v > 0 ? '+' : '') + v.toFixed(1), (v) => app.setExposure(v)),
-        slider('剖切高度', 0.3, 3, 0.05, 3, (v) => (v >= 2.95 ? L('不切', 'Off') : v.toFixed(2) + ' m'), (v) => app.setClip(v))),
-      ro
-        ? section('材质和墙漆（已定）', false,
-          h('div', { class: 'kv' }, h('span', {}, '墙面'), h('b', {}, app.M.wallOptions()[app.M.wallFinish].label)),
-          h('div', { class: 'kv' }, h('span', {}, '天花和边吊'), h('b', {}, app.M.ceilingOptions()[app.M.ceilingFinish].label)),
-          h('div', { class: 'kv' }, h('span', {}, '地板'), h('b', {}, FLOOR_FINISHES[app.M.floorFinish].label)),
-          h('p', { class: 'hint' }, '屏幕上的颜色只能参考，以立邦色卡实物为准。'))
-        : section('材质和墙漆', false,
-          h('p', { class: 'sub' }, '墙面'),
-          refs.wallSwatches,
-          h('p', { class: 'sub' }, '天花和边吊'),
-          refs.ceilingSwatches,
-          h('div', { class: 'field' }, h('span', {}, '地板'), select(FLOOR_FINISHES, app.M.floorFinish, (v) => { app.M.setFloor(v); editor.save(); app.invalidate(); })),
-          h('p', { class: 'hint' }, '带色号的是立邦官网的色值。屏幕和灯光都会让颜色偏，「白天」场景最接近色卡；最后以色卡实物为准。')),
-      ro ? null : section('家具和组件', false,
+        slider('剖切高度', 0.3, 3, 0.05, 3, (v) => (v >= 2.95 ? '不切' : v.toFixed(2) + ' m'), (v) => app.setClip(v))),
+      section('材质和墙漆', false,
+        h('p', { class: 'sub' }, '墙面'),
+        refs.wallSwatches,
+        h('p', { class: 'sub' }, '天花和边吊'),
+        refs.ceilingSwatches,
+        h('div', { class: 'field' }, h('span', {}, '地板'), select(FLOOR_FINISHES, app.M.floorFinish, (v) => { app.M.setFloor(v); editor.save(); app.invalidate(); })),
+        h('p', { class: 'hint' }, '带色号的是立邦官网的色值。屏幕和灯光都会让颜色偏，「白天」场景最接近色卡；最后以色卡实物为准。')),
+      section('家具和组件', false,
         h('p', { class: 'hint' }, '点场景里的家具：换款式、面料、尺寸、位置；选中后按住可以拖动。'),
         h('div', { class: 'row' }, refs.addSelect, h('button', { class: 'btn', onclick: () => { editor.add(refs.addSelect.value); toast('已添加，拖动它到位置上'); } }, '添加')),
         h('div', { class: 'row' },
@@ -244,17 +189,13 @@ export function initUI(app, opts = {}) {
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => openDrawings('living') }, '施工图'),
           h('button', { class: 'btn ghost', onclick: savePNG }, '存截图'),
-          ro ? null : h('button', { class: 'btn ghost', onclick: copyLink, title: '给自己用：打开后还能继续改' }, '复制链接')),
-        ro ? null : h('div', { class: 'row' },
+          h('button', { class: 'btn ghost', onclick: copyLink, title: '给自己用：打开后还能继续改' }, '复制链接')),
+        h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: openShare, title: '把现在的方案定下来，生成一个只能看、不能改的链接' }, '只读链接（给工人）'))),
       section('待现场确认', false,
         h('ul', { class: 'confirm' }, (data.toConfirm || []).map((t) =>
-          h('li', {}, h('b', {}, t.item), h('span', {}, P(`现在用：${t.now}`, `Now using: ${E(t.now)}`)), h('em', {}, t.why))))),
-      h('p', { class: 'foot' }, ro
-        ? P(`这是只读链接，内容不能改；要调整请找业主重新发一个。数据版本 ${data.meta.version}${opts.share.stale ? `（链接生成时是 ${opts.share.dataVersion}，尺寸数据之后更新过）` : ''}`,
-          `This link is read-only and cannot be edited. For any change, ask the owner to send a new link. Data version ${data.meta.version}${opts.share.stale ? ` (the link was made at ${opts.share.dataVersion}; the dimensions were updated after that)` : ''}`)
-        : `数据版本 ${data.meta.version} · 尺寸按建模说明，带“假设”的没量过`)));
-  if (ro) panel.classList.add('ro');
+          h('li', {}, h('b', {}, t.item), h('span', {}, `现在用：${t.now}`), h('em', {}, t.why))))),
+      h('p', { class: 'foot' }, `数据版本 ${data.meta.version} · 尺寸按建模说明，带“假设”的没量过`)));
 
   const reopen = h('button', { id: 'reopen', class: 'icon', title: '打开面板', 'aria-label': '打开面板', hidden: true, onclick: () => setPanel(true) }, '☰');
   const narrow = matchMedia('(max-width: 760px)');
@@ -323,23 +264,6 @@ export function initUI(app, opts = {}) {
     const types = Object.fromEntries(Object.entries(COMPONENTS).map(([k, v]) => [k, { label: `${v.cat} · ${v.label}` }]));
     const fins = Object.fromEntries(def.finishes.map((k) => [k, FINISHES[k]]));
     const arrows = { '+y': '↓', '-y': '↑', '+x': '→', '-x': '←' };
-    if (ro) {
-      const kv = (k, v) => h('div', { class: 'kv' }, h('span', {}, k), h('b', {}, v));
-      inspector.append(
-        h('header', {},
-          h('strong', { class: 'name' }, it.name || def.label),
-          h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: () => editor.select(null) }, '×')),
-        h('div', { class: 'scroll' },
-          kv('款式', def.label),
-          FINISHES[it.finish] ? kv('面料', FINISHES[it.finish].label) : null,
-          kv('宽 × 深 × 高', `${w.toFixed(2)} × ${d.toFixed(2)} × ${it.h.toFixed(2)} m`),
-          kv('x 范围', `${it.x[0].toFixed(2)} – ${it.x[1].toFixed(2)}`),
-          kv('y 范围', `${it.y[0].toFixed(2)} – ${it.y[1].toFixed(2)}`),
-          it.z0 ? kv('离地', `${it.z0.toFixed(2)} m`) : null,
-          it.note ? h('p', { class: 'hint' }, it.note) : null,
-          h('p', { class: 'hint' }, '坐标原点在客厅沙发墙内表面 × 阳台推拉门线：x 向右，y 向入户门。')));
-      return;
-    }
     inspector.append(
       h('header', {},
         h('input', { class: 'name', value: it.name || def.label, 'aria-label': '名称', onchange: (e) => editor.patch(it, { name: e.target.value }) }),
@@ -368,13 +292,11 @@ export function initUI(app, opts = {}) {
 
   const modal = h('div', { id: 'modal', hidden: true, onclick: (e) => { if (e.target === modal) closeDrawings(); } });
   let currentDrawing = 'section';
-  // 只读页面只有一个定下来的做法，不放六种对比
-  const allDrawings = ro ? DRAWINGS.filter((d) => d.id !== 'sections') : DRAWINGS;
   const drawingName = (d) => (typeof d.name === 'function' ? d.name(app) : d.name);
   function openDrawings(id) {
     currentDrawing = id || currentDrawing;
     // 有些图只有特定做法才有（比如 E2 的施工详图）
-    const drawings = allDrawings.filter((d) => !d.when || d.when(app));
+    const drawings = DRAWINGS.filter((d) => !d.when || d.when(app));
     const def = drawings.find((d) => d.id === currentDrawing) || drawings[0];
     const sheet = h('div', { class: 'sheet', html: def.make(app) });
     modal.replaceChildren(h('div', { class: 'dialog', role: 'dialog', 'aria-label': '施工图' },
@@ -382,7 +304,7 @@ export function initUI(app, opts = {}) {
         h('div', { class: 'tabs' }, drawings.map((d) => h('button', { class: 'tab' + (d.id === def.id ? ' on' : ''), onclick: () => openDrawings(d.id) }, drawingName(d)))),
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: () => window.print() }, '打印 / 存 PDF'),
-          h('button', { class: 'btn ghost', onclick: () => download(`${pair(drawingName(def)).filter(Boolean).join(' ')}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
+          h('button', { class: 'btn ghost', onclick: () => download(`${drawingName(def)}.svg`, new Blob([sheet.innerHTML], { type: 'image/svg+xml' })) }, '下载 SVG'),
           h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: closeDrawings }, '×'))),
       sheet));
     modal.hidden = false;
@@ -439,7 +361,7 @@ export function initUI(app, opts = {}) {
         h('strong', {}, '只读链接（给工人）'),
         h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: closeDrawings }, '×')),
       h('div', { class: 'share' },
-        h('p', {}, '工人打开这个链接只能看：可以转视角、换灯光场景、量距离、看施工图，但做法、射灯、材质、家具都改不了。链接里固定的是现在这一套：'),
+        h('p', {}, '工人打开这个链接只看得到两样：一张效果图（就是你现在这个视角和灯光），和一个「施工图」按钮（点开是全部图纸）。别的都没有，也改不了。链接里固定的是现在这一套：'),
         h('ul', { class: 'share-list' },
           li('做法', `${payload.o} · ${opt.name}`),
           li('射灯', spots),
@@ -448,7 +370,7 @@ export function initUI(app, opts = {}) {
           li('天花和边吊', app.M.ceilingOptions()[payload.cl].label),
           li('地板', FLOOR_FINISHES[payload.fl].label),
           li('家具', furnitureChanges ? `仓库里的布置 + 你在这台电脑上改的 ${furnitureChanges} 处` : '仓库里的布置'),
-          li('打开时', `${data.scenes[payload.s].name} · ${(data.cameras.find((c) => c.id === payload.vw) || {}).name || '鸟瞰全屋'}`),
+          li('效果图', `${data.scenes[payload.s].name} · ${(data.cameras.find((c) => c.id === payload.vw) || {}).name || '鸟瞰全屋'}`),
           li('文字', bilingual ? '中英对照' : '只有中文')),
         h('label', { class: 'toggle share-lang' },
           h('input', { type: 'checkbox', checked: bilingual, onchange: (e) => {
@@ -456,7 +378,7 @@ export function initUI(app, opts = {}) {
             openShare();
           } }),
           h('span', { class: 'track' }),
-          h('span', {}, '中英对照：界面和施工图每句中文后面带英文（新加坡工地的叫法）')),
+          h('span', {}, '中英对照：按钮和施工图每句中文后面带英文（新加坡工地的叫法）')),
         field,
         h('div', { class: 'row' },
           h('button', { class: 'btn', onclick: copy }, '复制链接'),
@@ -492,7 +414,7 @@ export function initUI(app, opts = {}) {
     for (const b of refs.beamButtons) b.classList.toggle('on', Number(b.dataset.k) === s.masterBeam);
     for (const t of refs.toggles) t.sync();
     if (refs.wallSwatches) { refs.wallSwatches.sync(); refs.ceilingSwatches.sync(); }
-    const controls = ro ? [] : [
+    const controls = [
       // 每个做法各自一个开关：关掉 = 这个做法不装客厅射灯。主卧射灯不受影响
       opt.spotZ != null
         ? toggle('客厅射灯', () => app.livingHasSpots(s.option), (v) => app.setLivingSpots(s.option, v),
@@ -512,17 +434,15 @@ export function initUI(app, opts = {}) {
     // replaceChildren 会把 null 写成 "null" 四个字，先滤掉
     refs.optCard.replaceChildren(...[
       h('h3', {}, h('b', {}, s.option), opt.name),
-      isBi() ? null : h('p', {}, opt.shape),     // 中英对照（给工人）：坐标那一行不出，看剖面图就行
+      h('p', {}, opt.shape),
       h('div', { class: 'tags' },
         opt.spotZ == null ? h('span', {}, '无射灯')
-          : hasSpots ? h('span', {}, `${L('射灯底', 'Spotlight underside')} ${opt.spotZ.toFixed(2)} m`)
+          : hasSpots ? h('span', {}, `射灯底 ${opt.spotZ.toFixed(2)} m`)
           : h('span', { class: 'off' }, '不装射灯'),
-        info ? (hasSpots ? h('span', {}, `${L('光斑尖离地', 'Beam peak above floor')} ${info.tip.toFixed(2)} m`) : null) : h('span', {}, '洗墙灯带'),
+        info ? (hasSpots ? h('span', {}, `光斑尖离地 ${info.tip.toFixed(2)} m`) : null) : h('span', {}, '洗墙灯带'),
         // E2 这种下半截更低的做法：最低的面是下半截底，opt.under 是台阶（也是两端边吊的底），跟剖面图的叫法一致
-        opt.lower ? h('span', {}, `${L('下半截底', 'Lower half underside')} ${opt.lower.z[0].toFixed(2)} m`) : null,
-        h('span', {}, `${opt.lower ? L('台阶 / 两端边吊底', 'Step / end L-box underside') : L('边吊底', 'L-box underside')} ${opt.under.toFixed(2)} m`),
-        ro && hasSpots ? h('span', {}, L(`射灯 ${count} 个 · 光束角 ${spotCfg.beam}°`, `${count} spotlights · beam angle ${spotCfg.beam}°`)) : null,
-        ro && hasSpots && info.spacing ? h('span', {}, `${L('间距', 'Spacing')} ${info.spacing.toFixed(2)} m`) : null),
+        opt.lower ? h('span', {}, `下半截底 ${opt.lower.z[0].toFixed(2)} m`) : null,
+        h('span', {}, `${opt.lower ? '台阶 / 两端边吊底' : '边吊底'} ${opt.under.toFixed(2)} m`)),
       opt.caveat && (hasSpots || !/光斑/.test(opt.caveat)) ? h('p', { class: 'caveat' }, opt.caveat) : null,
       ...controls].filter((c) => c != null && c !== false));
     const sc = data.scenes[s.scene];
@@ -536,7 +456,7 @@ export function initUI(app, opts = {}) {
     for (const b of refs.modeButtons) b.classList.toggle('on', b.dataset.k === mode);
     const key = editor.tool === 'measure' ? 'measure' : mode;
     const tip = (touch ? HINTS_TOUCH : HINTS)[key];
-    setText(refs.hint, ro ? tip.replace('点家具可以换', '点家具看尺寸') : tip);
+    setText(refs.hint, tip);
     refs.measureBtn.classList.toggle('on', editor.tool === 'measure');
     setText(refs.measureBtn, editor.tool === 'measure' ? '退出测量' : '量距离');
     refs.clearMeasure.hidden = editor.measures.children.length === 0;
@@ -559,7 +479,7 @@ export function initUI(app, opts = {}) {
 
   // 地址栏里带了状态就按它来
   const before = { option: app.state.option, beam: app.state.masterBeam, spots: JSON.stringify([spotCfg.y, spotCfg.beam]) };
-  const view = ro ? opts.initView : readHash();
+  const view = readHash();
   if (app.state.option !== before.option || app.livingHasSpots() !== app.livingInfo.hasSpots
     || JSON.stringify([spotCfg.y, spotCfg.beam]) !== before.spots) app.rebuildLiving();
   if (app.state.masterBeam !== before.beam) app.rebuildMaster();
