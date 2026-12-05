@@ -197,6 +197,9 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 #view-head .en { display: inline; margin: 0 0 0 0.5em; font-size: inherit; }
 #view-btn { position: fixed; z-index: 30; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 200px; padding: 14px 28px; border-radius: 999px; font-size: 17px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45); }
 #view-btn .en { display: inline; margin: 0 0 0 0.5em; font-size: inherit; font-weight: 600; opacity: 0.75; }
+#view-rooms { position: fixed; z-index: 5; left: 50%; bottom: calc(88px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: calc(100vw - 24px); padding: 4px; border-radius: 13px; background: var(--bg); border: 1px solid var(--line); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35); }
+#view-rooms .seg { padding: 8px 16px; font-size: 14px; }
+#view-rooms .en { display: inline; margin: 0 0 0 0.45em; font-size: inherit; }
 #layout { position: fixed; inset: 0; z-index: 20; overflow: auto; overscroll-behavior: contain; background: #f4f3ef; color: #1f2328; padding: 12px 12px calc(96px + env(safe-area-inset-bottom)); }
 .plate { width: fit-content; max-width: 100%; margin: 0 auto 12px; }
 .plate svg { display: block; max-width: 100%; height: auto; border-radius: 6px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14); }
@@ -228,7 +231,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 /* ---------- 打印：只留施工图 ---------- */
 @media print {
   html, body { background: #fff; overflow: visible; height: auto; }
-  #scene, #labels, #panel, #reopen, #bar, #inspector, #toast, #loading, #view-head, #view-btn { display: none !important; }
+  #scene, #labels, #panel, #reopen, #bar, #inspector, #toast, #loading, #view-head, #view-rooms, #view-btn { display: none !important; }
   /* 只读页面：不管当时停在效果图还是施工图，打印出来都是图纸，一张一页 */
   #layout { display: block !important; position: static; overflow: visible; padding: 0; background: #fff; }
   .plate { width: auto; max-width: none; margin: 0; break-after: page; break-inside: avoid; }

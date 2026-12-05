@@ -361,7 +361,7 @@ export function initUI(app) {
         h('strong', {}, '只读链接（给工人）'),
         h('button', { class: 'icon', title: '关闭', 'aria-label': '关闭', onclick: closeDrawings }, '×')),
       h('div', { class: 'share' },
-        h('p', {}, '工人打开这个链接只看得到两样：一张效果图（就是你现在这个视角和灯光），和一个「施工图」按钮（点开是全部图纸）。别的都没有，也改不了。链接里固定的是现在这一套：'),
+        h('p', {}, '工人打开这个链接只看得到两样：效果图（你现在这个视角和灯光，另外固定带一张主卧），和一个「施工图」按钮（点开是全部图纸）。别的都没有，也改不了。链接里固定的是现在这一套：'),
         h('ul', { class: 'share-list' },
           li('做法', `${payload.o} · ${opt.name}`),
           li('射灯', spots),
