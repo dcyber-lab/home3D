@@ -380,15 +380,23 @@ export function livingPlanSVG(data, key, noSpots = false) {
   s += text(X(W / 2), Y(LEN) + 30, '↓ 餐厅（横向旧边吊）', { size: 12.5, anchor: 'middle', weight: 700 });
   s += text(X(0) - 98, Y(LEN / 2), '沙发墙', { size: 12.5, anchor: 'middle', weight: 700, rotate: -90 });
   s += text(X(W) + 14, Y(0.9), '电视墙（空调侧，不做边吊）', { size: 11.5, fill: C.sub, rotate: 90 });
-  s += legend(X(W) + 70, Y(LEN) - 96, [[C.neu, '新做的边吊'], [C.old, '旧边吊'], [C.led, '灯带']]);
+  s += legend(X(W) + 70, Y(LEN) - 96 + (opt.lower ? 18 : 0), [[C.neu, '新做的边吊'], [C.old, '旧边吊'], [C.led, '灯带']]);
   if (!removed && opt.spotZ != null) s += text(X(W) + 70, Y(LEN) - 126, L(`射灯 ${c.spots.y.length} 个，光束角 ${c.spots.beam}°`, `${c.spots.y.length} spotlights, beam ${c.spots.beam}°`), { size: 11.5, fill: C.sub });
   // 灯带和铝槽小计
   s += text(X(W) + 70, Y(LEN) - 196, `${L('灯带共', 'LED strip total')} ${sched.sum(sched.living).toFixed(2)} m`, { size: 12.5, fill: LED_TEXT, weight: 700 });
   s += text(X(W) + 70, Y(LEN) - 177, L(`铝槽直段 ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `，圆弧 ${sched.arcCount(sched.living)} 处 ${sched.arcs(sched.living).toFixed(2)} m` : ''),
     `Profile: straight ${sched.straight(sched.living).toFixed(2)} m` + (sched.arcCount(sched.living) ? `, ${sched.arcCount(sched.living)} curves ${sched.arcs(sched.living).toFixed(2)} m` : '')), { size: 11.5, fill: C.sub });
   s += text(X(W) + 70, Y(LEN) - 159, '净长，不含损耗；明细见「灯带和铝槽清单」', { size: 10.5, fill: C.sub });
-  s += text(X(W) + 70, Y(LEN) - 108, L(`边吊底离地 ${opt.under.toFixed(2)}${removed ? '，不装客厅射灯' : opt.spotZ != null && opt.spotZ !== opt.under ? `，射灯在 ${opt.spotZ.toFixed(2)} 那层` : ''}`,
-    `L-box underside ${opt.under.toFixed(2)}${removed ? ', no spotlights' : opt.spotZ != null && opt.spotZ !== opt.under ? `; spotlights at ${opt.spotZ.toFixed(2)}` : ''}`), { size: 11.5, fill: C.sub });
+  if (opt.lower) {
+    // E2：最低的面是下半截底，台阶才是 opt.under。两个高度分两行写清楚，叫法跟剖面图一致
+    const lz = opt.lower.z[0], here = !removed && opt.spotZ === lz;
+    s += text(X(W) + 70, Y(LEN) - 108, L(`下半截底离地 ${lz.toFixed(2)}${here ? '（射灯在这层）' : removed ? '，不装客厅射灯' : ''}`,
+      `Lower half underside ${lz.toFixed(2)}${here ? ' (spotlights here)' : removed ? ', no spotlights' : ''}`), { size: 11.5, fill: C.sub });
+    s += text(X(W) + 70, Y(LEN) - 90, L(`台阶和两端边吊底 ${opt.under.toFixed(2)}`, `Step and end L-box underside ${opt.under.toFixed(2)}`), { size: 11.5, fill: C.sub });
+  } else {
+    s += text(X(W) + 70, Y(LEN) - 108, L(`边吊底离地 ${opt.under.toFixed(2)}${removed ? '，不装客厅射灯' : opt.spotZ != null && opt.spotZ !== opt.under ? `，射灯在 ${opt.spotZ.toFixed(2)} 那层` : ''}`,
+      `L-box underside ${opt.under.toFixed(2)}${removed ? ', no spotlights' : opt.spotZ != null && opt.spotZ !== opt.under ? `; spotlights at ${opt.spotZ.toFixed(2)}` : ''}`), { size: 11.5, fill: C.sub });
+  }
   return wrap(w, h + head.dy, head.s + shift(s, head.dy), '客厅天花布置');
 }
 

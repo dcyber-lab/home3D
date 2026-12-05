@@ -518,7 +518,9 @@ export function initUI(app, opts = {}) {
           : hasSpots ? h('span', {}, `${L('射灯底', 'Spotlight underside')} ${opt.spotZ.toFixed(2)} m`)
           : h('span', { class: 'off' }, '不装射灯'),
         info ? (hasSpots ? h('span', {}, `${L('光斑尖离地', 'Beam peak above floor')} ${info.tip.toFixed(2)} m`) : null) : h('span', {}, '洗墙灯带'),
-        h('span', {}, `${L('边吊底', 'L-box underside')} ${opt.under.toFixed(2)} m`),
+        // E2 这种下半截更低的做法：最低的面是下半截底，opt.under 是台阶（也是两端边吊的底），跟剖面图的叫法一致
+        opt.lower ? h('span', {}, `${L('下半截底', 'Lower half underside')} ${opt.lower.z[0].toFixed(2)} m`) : null,
+        h('span', {}, `${opt.lower ? L('台阶 / 两端边吊底', 'Step / end L-box underside') : L('边吊底', 'L-box underside')} ${opt.under.toFixed(2)} m`),
         ro && hasSpots ? h('span', {}, L(`射灯 ${count} 个 · 光束角 ${spotCfg.beam}°`, `${count} spotlights · beam angle ${spotCfg.beam}°`)) : null,
         ro && hasSpots && info.spacing ? h('span', {}, `${L('间距', 'Spacing')} ${info.spacing.toFixed(2)} m`) : null),
       opt.caveat && (hasSpots || !/光斑/.test(opt.caveat)) ? h('p', { class: 'caveat' }, opt.caveat) : null,

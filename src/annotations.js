@@ -88,7 +88,7 @@ export class Annotations {
     this.dim([-0.32, 0, 0.03], [-0.32, data.ceiling.oldBox.y[1], 0.03], `${L('沙发墙', 'Sofa wall')} ${fmt(data.ceiling.oldBox.y[1])}`);
     this.dim([W - 0.02, 1.69, 0], [W - 0.02, 1.69, H], L(`原天花 ${fmt(H)}（假设）`, 'Original ceiling, assumed'));
     this.dim([0.02, LEN - 0.03, 0], [0.02, LEN - 0.03, data.ceiling.oldBox.z[0]], `${L('旧边吊底', 'Existing box-up underside')} ${fmt(data.ceiling.oldBox.z[0])}`);
-    this.dim([1.7, LEN - 0.31, 0], [1.7, LEN - 0.31, opt.under], `${L('边吊底', 'L-box underside')} ${fmt(opt.under)}`);
+    this.dim([1.7, LEN - 0.31, 0], [1.7, LEN - 0.31, opt.under], `${opt.lower ? L('两端边吊底', 'End L-box underside') : L('边吊底', 'L-box underside')} ${fmt(opt.under)}`);
     this.dim([1.2, 0, opt.under - 0.004], [1.2, c.endBand, opt.under - 0.004], `${fmt(c.endBand)}`);
     this.dim([1.2, LEN - c.endBand, opt.under - 0.004], [1.2, LEN, opt.under - 0.004], `${fmt(c.endBand)}`);
     if (opt.kind === 'wash') {
