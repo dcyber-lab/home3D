@@ -536,11 +536,20 @@ export function masterPlanSVG(data, beam) {
     P(`一层 150：做到离墙 ${cm(m.headBand)}，底离地 ${m.under.toFixed(2)}`, `One 150 layer: out to ${cm(m.headBand)} from wall, underside ${m.under.toFixed(2)}`),
     P(`射灯离墙 ${cm(m.spots[0].u)}`, `Spotlights ${cm(m.spots[0].u)} from wall`),
   ];
+  // 射灯开孔伸到灯槽底下时（实心部分只到「总宽 − 灯槽宽」），用红字提醒，免得照着图直接开孔
+  const solid = m.headBand - data.ceiling.living.common.trough;
+  const edge = Math.max(...m.spots.map((sp) => sp.u)) + data.lights.spot.cutout / 2;
+  const warns = edge > solid + 0.0005 ? [
+    P(`注意：射灯离墙 ${cm(m.spots[0].u)} 时，开孔外沿到 ${cm(edge)}，过了灯槽背板（${cm(solid)}）${cm(edge - solid)}`,
+      `Note: at ${cm(m.spots[0].u)} the cutout edge is at ${cm(edge)}, ${cm(edge - solid)} past the cove back board (${cm(solid)})`),
+    P('背板在射灯处要让开，灯体会伸进灯槽；开孔之前先跟业主确认', 'Back board must be notched; lamp body sits inside the cove. Ask the owner before cutting'),
+  ] : [];
   let ny = iy + 26 + (272 - SECTION_BOTTOM * 100) * 4.2 + 34 + (bi ? 12 : 0);
-  for (const t of notes) {
+  for (const t of [...notes, ...warns]) {
+    const warn = warns.includes(t);
     const [zh, en] = pair(t);
-    s += text(ix + 8, ny, `· ${zh}`, { size: 11.5, fill: C.sub, raw: true });
-    if (en) { ny += 15; s += text(ix + 17, ny, en, { size: 11, fill: EN_FILL, raw: true }); }
+    s += text(ix + 8, ny, `· ${zh}`, { size: 11.5, fill: warn ? C.dim : C.sub, weight: warn ? 600 : 400, raw: true });
+    if (en) { ny += 15; s += text(ix + 17, ny, en, { size: 11, fill: warn ? C.dim : EN_FILL, raw: true }); }
     ny += 20;
   }
   return wrap(w, h + head.dy, head.s + shift(s, head.dy), '主卧天花布置');
