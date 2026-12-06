@@ -394,6 +394,58 @@ export const COMPONENTS = {
     },
   },
 
+  pendant_linear: {
+    label: '长条吊灯', cat: '设备', finishes: ['black', 'white', 'walnut', 'oak_light'], size: [1.0, 0.06, 0.95], z0: 1.5, ceiling: true,
+    // 尺寸里的 h = 灯底到吊点（天花或边吊底）的距离；z0 = 灯底离地。opts.lumens = 光通量，默认 1500 lm
+    build({ w, d, h, finish, opts }, M) {
+      const m = M.finish(finish);
+      const g = group();
+      const barH = 0.04;
+      g.add(rbox(w, barH, d, m, 0, 0.004, 0, 0.008));
+      // 朝下的发光面
+      const glow = lbox(w - 0.03, 0.005, d - 0.016, M.get('pendant_glow'), 0, 0, 0);
+      glow.castShadow = false;
+      g.add(glow);
+      // 两根吊线 + 中间一根电源线，吊点各一个小吸顶盘
+      const top = Math.max(h, barH + 0.1);
+      const wx = Math.max(0.1, w / 2 - 0.15);
+      for (const s of [-1, 1]) {
+        const wire = lcyl(0.0018, top - barH, m, s * wx, barH, 0, 6);
+        wire.castShadow = false;
+        g.add(wire, lcyl(0.016, 0.012, m, s * wx, top - 0.012, 0, 16));
+      }
+      const cable = lcyl(0.003, top - barH, m, 0, barH, 0, 6);
+      cable.castShadow = false;
+      g.add(cable, lbox(0.14, 0.024, Math.max(d, 0.05), m, 0, top - 0.024, 0));
+
+      // 光：整条灯当成朝下的漫射面（I = Φ/π · cosθ）。
+      // 七成放在一盏带阴影的灯上（桌面挡得住光，桌子底下是暗的），三成用面光源补出长条的形状
+      const lumens = Number.isFinite(opts.lumens) ? opts.lumens : 1500;
+      const colour = '#ffd2a0';
+      const cd = (lumens * 0.7) / Math.PI;
+      const spot = new THREE.SpotLight(colour, cd, 6, 1.2, 1, 2);
+      spot.position.set(0, -0.004, 0);
+      spot.target.position.set(0, -1, 0);
+      spot.castShadow = true;
+      spot.shadow.mapSize.set(1024, 1024);
+      spot.shadow.camera.near = 0.05;
+      spot.shadow.camera.far = 4;
+      spot.shadow.bias = -0.0006;
+      spot.shadow.normalBias = 0.02;
+      spot.shadow.radius = 6;
+      spot.userData = { channel: 'pendant', base: cd };
+      const lw = d - 0.016, ll = w - 0.03;
+      const nits = (lumens * 0.3) / (Math.PI * lw * ll);
+      const area = new THREE.RectAreaLight(colour, nits, ll, lw);
+      area.position.set(0, -0.003, 0);
+      area.rotation.x = -Math.PI / 2;
+      area.userData = { channel: 'pendant', base: nits };
+      g.add(spot, spot.target, area);
+      g.userData.lights = [spot, area];
+      return g;
+    },
+  },
+
   ac: {
     label: '壁挂空调', cat: '设备', finishes: ['white'], size: [0.9, 0.21, 0.29], z0: 2.24, wall: true,
     build({ w, d, h }, M) {

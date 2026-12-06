@@ -1,4 +1,4 @@
-// 灯光：四个场景（晚上全开 / 只开射灯 / 只开灯带 / 白天）。
+// 灯光：四个场景（晚上全开 / 只开射灯 / 只开灯带 / 白天）。餐桌吊灯只在「晚上全开」里亮。
 // 亮度用物理单位（射灯 = 坎德拉，灯带 = 尼特，环境光 = 勒克斯），同一个场景里各做法的曝光一致。
 import * as THREE from 'three';
 import { V } from './geo.js';
@@ -94,6 +94,7 @@ export class Lighting {
       cove_master: sc.cove,
       wash: sc.wash,
       cabinet: sc.cove,
+      pendant: !!sc.pendant,
       general: state.general && !day,
     };
     for (const l of this.all()) {
@@ -109,6 +110,7 @@ export class Lighting {
     M.get('led_cabinet').emissiveIntensity = on.cabinet ? 5000 : 0;
     M.get('spot_glow').emissiveIntensity = on.spot ? 9000 : 0;
     M.get('spot_glow_master').emissiveIntensity = on.spot_master ? 9000 : 0;
+    M.get('pendant_glow').emissiveIntensity = on.pendant ? 7000 : 0;
     M.get('downlight_glow').emissiveIntensity = on.general ? 6000 : 0;
     M.get('curtain_sheer').emissiveIntensity = day ? 820 : 0;
     M.get('glass_frosted').emissiveIntensity = day ? 900 : 0;
@@ -135,7 +137,7 @@ export class Lighting {
       this.sun.intensity = 0;
       this.sun.visible = false;
       this.ambient.color.set('#ffe9d2');
-      this.ambient.intensity = 3 + (sc.cove ? 13 : 0) + (spotsOn || washOn ? 6 : 0) + (on.general ? 4 : 0);
+      this.ambient.intensity = 3 + (sc.cove ? 13 : 0) + (spotsOn || washOn ? 6 : 0) + (on.general ? 4 : 0) + (on.pendant ? 2 : 0);
       this.hemi.intensity = 0;
       this.fill.intensity = state.outside ? 85 : 0;
       this.scene.background.set('#12141a');

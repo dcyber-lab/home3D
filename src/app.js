@@ -4,7 +4,7 @@ import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUnifo
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { Materials } from './materials.js';
 import { buildShell, buildCurtains } from './shell.js';
-import { buildLivingCeiling, buildMasterCeiling, buildFixedCeiling, evenSpots } from './ceiling.js';
+import { buildLivingCeiling, buildMasterCeiling, buildFixedCeiling, spotLayout } from './ceiling.js';
 import { buildItem } from './furniture.js';
 import { Lighting } from './lighting.js';
 import { ViewControls } from './controls.js';
@@ -228,7 +228,8 @@ export class App extends EventTarget {
 
   /**
    * 客厅射灯的数量和光束角（六个做法共用）。
-   * 数量：沿沙发墙等分重排，两端各留半个间距。光束角：24° / 36° 这类灯具规格。
+   * 数量：等于 data/home.json 里写的个数时用文件里那组固定位置；别的数量沿沙发墙等分重排，两端各留半个间距。
+   * 光束角：24° / 36° 这类灯具规格。
    * 直接改 data 里的 ceiling.living.common.spots，所以导出 JSON 时会带上。
    */
   setLivingSpotLayout({ count, beam }, rebuild = true) {
@@ -236,7 +237,7 @@ export class App extends EventTarget {
     const sp = Lc.common.spots;
     if (count != null) {
       const n = Math.max(1, Math.min(sp.maxCount || 8, Math.round(count)));
-      sp.y = evenSpots(Lc.y[1] - Lc.y[0], n, Lc.y[0]);
+      sp.y = spotLayout(Lc, n, this.baseData.ceiling.living.common.spots.y);
     }
     if (beam != null && Number.isFinite(Number(beam))) sp.beam = Math.max(8, Math.min(90, Number(beam)));
     if (rebuild) {

@@ -2,7 +2,7 @@
   "meta": {
     "title": "Lake Grande #13-42",
     "subtitle": "Blk 10 · Type B4a 两房",
-    "version": "2026-11-28",
+    "version": "2026-12-06",
     "units": "m",
     "axes": "x 向右（沙发墙→电视墙/卧室），y 向下（阳台→入户门），z 向上。原点 = 客厅沙发墙内表面 × 阳台推拉门线，地面。",
     "sources": "实测 = 业主量过；酷家乐 = 设计师模型量取 ±5 cm；假设 = 没量过按常规取值",
@@ -135,9 +135,9 @@
         "lipThickness": 0.012,
         "ledFromLip": 0.07,
         "cornerRadius": 0.30,
-        "spots": { "fromWall": 0.15, "y": [0.75, 2.25, 3.75], "beam": 24, "beamChoices": [15, 24, 36, 60], "maxCount": 8,
-                   "_note": "y 是每个射灯离阳台门线的距离。业主 2026-12-05：默认 3 个（0.75 起、每 1.50）。页面上调数量时按等分重排：两端各留半个间距；调成 5 个就是原文档的 0.45 起、每 0.90" },
-        "hatch": { "id": "D1", "size": [0.20, 0.30], "y": 2.70, "_note": "放在离 y 最近的两个射灯正中间" }
+        "spots": { "fromWall": 0.15, "y": [0.70, 1.80, 2.90], "beam": 36, "beamChoices": [15, 24, 36, 60], "maxCount": 8,
+                   "_note": "y 是每个射灯离阳台门线的距离。业主 2026-12-06：3 个，固定位置 0.70 / 1.80 / 2.90（间距 1.10，最后一个离餐厅端 1.60），光束角 36°。数量等于这里写的个数时就用这组位置，不重排；页面上调成别的数量才按等分排（两端各留半个间距）" },
+        "hatch": { "id": "D1", "size": [0.20, 0.30], "y": 2.35, "_note": "放在离 y 最近的两个射灯正中间：现在是 S2（1.80）和 S3（2.90）之间，中心 2.35，两头离射灯孔中心各 0.40" }
       },
       "options": {
         "A": {
@@ -197,7 +197,7 @@
       "cornerRadius": 0.30,
       "spots": [ { "id": "M1", "u": 0.15, "v": 1.30 }, { "id": "M2", "u": 0.15, "v": 3.20 } ],
       "spotsNote": "业主 2026-11-28：从衣柜那头量，里侧射灯 60 cm、外侧射灯 250 cm；床 80–230 cm，射灯在床边外各 20 cm。v = 3.80 − 离衣柜的距离",
-      "beam": 24,
+      "beam": 36,
       "beamChoices": [24, 36],
       "hatch": { "id": "D2", "u": 0.10, "v": 2.20, "size": [0.20, 0.30] }
     }
@@ -215,7 +215,7 @@
   },
 
   "scenes": {
-    "night_all":   { "name": "晚上全开",   "spots": true,  "cove": true,  "wash": true,  "day": false },
+    "night_all":   { "name": "晚上全开",   "spots": true,  "cove": true,  "wash": true,  "pendant": true, "day": false },
     "night_spots": { "name": "只开射灯",   "spots": true,  "cove": false, "wash": true,  "day": false, "hint": "C 没有射灯，这里开的是洗墙灯带" },
     "night_cove":  { "name": "只开灯带",   "spots": false, "cove": true,  "wash": false, "day": false },
     "day":         { "name": "白天",       "spots": false, "cove": false, "wash": false, "day": true,  "hint": "阳台白纱透光，用来判断边吊显不显重" }
@@ -246,6 +246,7 @@
     { "id": "ac_living",   "type": "ac",          "name": "客厅空调",   "room": "living", "x": [2.545, 2.755], "y": [0.50, 1.40], "z0": 2.24, "h": 0.29, "face": "-x", "finish": "white", "note": "壁挂机，电视墙一侧靠上" },
 
     { "id": "dining_table", "type": "dining_table", "name": "四人餐桌", "room": "dining", "x": [0.05, 1.20], "y": [4.05, 4.80], "h": 0.75, "face": "+x", "finish": "oak_light", "note": "浅木色，靠沙发墙" },
+    { "id": "dining_pendant", "type": "pendant_linear", "name": "餐桌吊灯", "room": "dining", "x": [0.125, 1.125], "y": [4.395, 4.455], "z0": 1.50, "h": 0.95, "face": "+y", "finish": "black", "opts": { "lumens": 1500, "kelvin": 3000 }, "note": "1 m 长条吊灯，暖光 3000K，中心对餐桌中心，长边顺着餐桌长边；灯底离地 1.50（离桌面 0.75）；吊在餐厅端新边吊底下（2.45）；电源用原来的餐厅灯位" },
     { "id": "chair_1",     "type": "chair",       "name": "餐椅",       "room": "dining", "x": [0.14, 0.58], "y": [3.68, 4.14], "h": 0.80, "face": "+y", "finish": "oak_light" },
     { "id": "chair_2",     "type": "chair",       "name": "餐椅",       "room": "dining", "x": [0.68, 1.12], "y": [3.68, 4.14], "h": 0.80, "face": "+y", "finish": "oak_light" },
     { "id": "chair_3",     "type": "chair",       "name": "餐椅",       "room": "dining", "x": [0.14, 0.58], "y": [4.71, 5.17], "h": 0.80, "face": "-y", "finish": "oak_light" },
@@ -303,7 +304,7 @@
     { "item": "入户走廊手写「2393 高」", "now": "按吊顶高度建模", "why": "不确定是走廊吊顶高度还是柜子高度" },
     { "item": "沙发墙旧边吊里面", "now": "未知", "why": "空盒子才能做 A、D；是梁就只能 B、C、E1、E2" },
     { "item": "餐厅端横向边吊", "now": "高 0.30、宽约 0.40", "why": "只在照片里看到，没量" },
-    { "item": "主卧射灯角度", "now": "24° 或 36°", "why": "还没定" },
+    { "item": "原餐厅灯位的位置", "now": "没量", "why": "餐桌吊灯的电源从这里接；如果不在餐桌正上方，线要从吊顶里引到吊灯位置" },
     { "item": "主卧床头墙旧边吊", "now": "宽 0.10、高 0.30、底离地 2.30（照客厅的取）", "why": "主卧按客厅做法 B 做，但主卧的旧边吊没量过；窗墙那一条有没有旧边吊也不清楚，现在按没有" },
     { "item": "门窗洞口、入户柜、厨卫布置", "now": "假设", "why": "文档没给尺寸，按酷家乐平面估" }
   ]

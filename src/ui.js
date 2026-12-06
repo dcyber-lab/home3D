@@ -32,15 +32,18 @@ export function initUI(app) {
 
   const hasDefaultNoSpots = Object.values(data.ceiling.living.options).some((o) => o.noSpots);
   const spotCfg = data.ceiling.living.common.spots;
-  const spotDefaults = { count: spotCfg.y.length, beam: spotCfg.beam };   // 数据里的默认值，链接只记跟它不一样的
+  const repoSpots = app.baseData.ceiling.living.common.spots;
+  const spotDefaults = { count: repoSpots.y.length, beam: repoSpots.beam };   // 仓库数据里的默认值，链接只记跟它不一样的
   const beamChoices = spotCfg.beamChoices || [15, 24, 36, 60];
   const maxSpots = spotCfg.maxCount || 8;
+  const masterDefault = app.baseData.ceiling.master.beam;                 // 主卧光束角的默认值，链接只记跟它不一样的
+  const masterChoices = data.ceiling.master.beamChoices || [24, 36];
   const paintDefaults = { wall: app.M.wallFinish, ceiling: app.M.ceilingFinish };   // 打开时的颜色，链接只记跟它不一样的
   function readHash() {
     const p = new URLSearchParams(location.hash.slice(1));
     if (p.get('o') && data.ceiling.living.options[p.get('o')]) app.state.option = p.get('o');
     if (p.get('s') && data.scenes[p.get('s')]) app.state.scene = p.get('s');
-    if (p.get('b')) app.state.masterBeam = Number(p.get('b')) === 36 ? 36 : 24;
+    if (masterChoices.includes(Number(p.get('b')))) app.state.masterBeam = Number(p.get('b'));
     if (p.get('d') === '1') app.state.show.dims = true;
     // ns = 哪些做法移除了客厅射灯，例如 ns=A-D。带了这个参数就完全按它来
     const opts = data.ceiling.living.options;
@@ -66,7 +69,7 @@ export function initUI(app) {
     p.set('o', s.option);
     p.set('s', s.scene);
     if (s.view) p.set('v', s.view);
-    if (s.masterBeam !== 24) p.set('b', s.masterBeam);
+    if (s.masterBeam !== masterDefault) p.set('b', s.masterBeam);
     if (s.show.dims) p.set('d', '1');
     const off = Object.keys(data.ceiling.living.options).filter((k) => s.spotsOff[k]);
     if (off.length || hasDefaultNoSpots) p.set('ns', off.join('-'));

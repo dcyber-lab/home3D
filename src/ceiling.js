@@ -182,6 +182,15 @@ export function evenSpots(len, n, start = 0) {
   return Array.from({ length: n }, (_, i) => Math.round((start + (len * (i + 0.5)) / n) * 1000) / 1000);
 }
 
+/**
+ * n 个射灯的位置。fixed = data/home.json 里写的那组位置：数量跟它一样时原样用（不重排），
+ * 调成别的数量才按等分排。
+ */
+export function spotLayout(Lc, n, fixed) {
+  if (Array.isArray(fixed) && fixed.length === n) return fixed.slice();
+  return evenSpots(Lc.y[1] - Lc.y[0], n, Lc.y[0]);
+}
+
 /** 检修口的位置：放在离设计位置最近的两个射灯正中间，不会压到射灯 */
 export function hatchY(data) {
   const c = data.ceiling.living.common;

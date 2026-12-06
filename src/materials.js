@@ -251,6 +251,7 @@ export class Materials {
       case 'spot_trim':   m = this.std({ color: '#f1efea', roughness: 0.5 }); break;
       case 'spot_glow':   m = this.std({ color: '#222222', emissive: '#ffd9a8', emissiveIntensity: 0 }); break;
       case 'spot_glow_master': m = this.std({ color: '#222222', emissive: '#ffd9a8', emissiveIntensity: 0 }); break;
+      case 'pendant_glow': m = this.std({ color: '#f3efe6', roughness: 0.6, emissive: '#ffd2a0', emissiveIntensity: 0 }); break;
       case 'downlight_glow': m = this.std({ color: '#222222', emissive: '#ffe2bd', emissiveIntensity: 0 }); break;
       case 'hatch':       m = this.std({ color: '#dedbd4', roughness: 0.9 }); break;
       case 'alu_channel': m = this.std({ color: '#e6e6e4', roughness: 0.5 }); break;

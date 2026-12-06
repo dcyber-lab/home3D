@@ -8,7 +8,7 @@
 <!--
   短链接：https://dcyber-lab.github.io/home3D/e2
   打开就跳到下面 TOKEN 对应的只读页面：效果图（客厅 / 主卧两张）+ 一个「施工图」按钮
-  （做法 E2，中英对照，客厅射灯 3 个，客厅那张是「斜看沙发墙 · 晚上全开」，2026-12-05 生成）。
+  （做法 E2，中英对照，客厅射灯 3 个、光束角 36°，主卧射灯 36°，客厅那张是「斜看沙发墙 · 晚上全开」，2026-12-06 生成）。
 
   让这个短链接显示新方案：在页面上先切到想给师傅看的视角和灯光，再点「工具 → 只读链接（给工人）」重新生成一个链接，
   把它 # 后面那一串换到下面 TOKEN 里，提交。工人手里的短链接不用换。
@@ -20,7 +20,7 @@
 <p>正在打开… Opening…<br><a id="go" href="view.html">没有自动打开就点这里 Tap here if it does not open</a></p>
 <noscript>这个页面需要 JavaScript。 This page needs JavaScript.</noscript>
 <script>
-const TOKEN = '1l91dakeyJ2IjoxLCJ0IjoiMjAyNi0xMi0wNSIsImR2IjoiMjAyNi0xMS0yOCIsIm8iOiJFMiIsIm5zIjowLCJuIjozLCJhIjoyNCwibWIiOjI0LCJzIjoibmlnaHRfYWxsIiwidnciOiJkaWFnIiwiZmwiOiJvYWtfbGlnaHQiLCJ3bCI6Indhcm1fd2hpdGUiLCJjbCI6IndoaXRlIiwic2giOiIxMTEwMTAiLCJnIjoxLCJsZyI6ImJpIn0';
+const TOKEN = '03pbyc8eyJ2IjoxLCJ0IjoiMjAyNi0xMi0wNiIsImR2IjoiMjAyNi0xMi0wNiIsIm8iOiJFMiIsIm5zIjowLCJuIjozLCJhIjozNiwibWIiOjM2LCJzIjoibmlnaHRfYWxsIiwidnciOiJkaWFnIiwiZmwiOiJvYWtfbGlnaHQiLCJ3bCI6Indhcm1fd2hpdGUiLCJjbCI6IndoaXRlIiwic2giOiIxMTEwMTAiLCJnIjoxLCJsZyI6ImJpIn0';
 const url = new URL('view.html#' + TOKEN, location.href);
 document.getElementById('go').href = url;
 location.replace(url);
